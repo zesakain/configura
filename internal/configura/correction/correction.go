@@ -62,6 +62,30 @@ var profileKeywords = map[string][]string{
 		"options", "zone", "type", "file", "allow-query", "recursion",
 		"forwarders", "listen-on", "directory", "primary", "secondary",
 	},
+	"ldif": {
+		"objectClass", "changetype", "cn", "sn", "uid", "ou", "dc", "mail",
+		"userPassword", "uidNumber", "gidNumber", "homeDirectory", "loginShell",
+		"memberUid", "member", "description", "add", "replace", "delete",
+	},
+	"openldap": {
+		"olcDatabase", "olcSuffix", "olcRootDN", "olcRootPW", "olcAccess",
+		"olcDbDirectory", "olcDbIndex", "database", "suffix", "rootdn",
+		"rootpw", "directory", "moduleload", "include",
+	},
+	"unbound": {
+		"server", "forward-zone", "stub-zone", "remote-control", "interface",
+		"port", "access-control", "do-ip4", "do-ip6", "prefetch",
+		"qname-minimisation", "forward-addr",
+	},
+	"apache": {
+		"VirtualHost", "Directory", "IfModule", "ServerName", "ServerAlias",
+		"DocumentRoot", "LoadModule", "ProxyPass", "ProxyPassReverse",
+		"Require", "SSLEngine", "SSLCertificateFile", "ErrorLog", "CustomLog",
+	},
+	"iptables": {
+		"INPUT", "FORWARD", "OUTPUT", "PREROUTING", "POSTROUTING",
+		"ACCEPT", "DROP", "REJECT", "MASQUERADE", "COMMIT",
+	},
 }
 
 // CheckToken inspects a single token and returns a safe correction candidate if it

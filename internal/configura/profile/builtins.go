@@ -33,6 +33,7 @@ func registerBuiltinProfiles(r *Registry) {
 			Category:     CategoryNetworking,
 			Description:  "Linux iptables/ip6tables save & restore rules",
 			SyntaxFile:   "sh",
+			Capabilities: []Capability{CapDetection, CapSyntax, CapCompletion, CapDocumentation, CapQuickFix},
 			FilePatterns: []string{"iptables*", "ip6tables*", "rules.v4", "rules.v6"},
 			Heuristics: []Heuristic{
 				{Pattern: mustRe(`(?m)^\*(filter|nat|mangle|raw|security)\s*$`), Weight: 18},
@@ -99,6 +100,7 @@ func registerBuiltinProfiles(r *Registry) {
 			Category:     CategoryDNS,
 			Description:  "NLnet Labs Unbound DNS resolver configuration",
 			SyntaxFile:   "yaml",
+			Capabilities: []Capability{CapDetection, CapSyntax, CapCompletion, CapDocumentation, CapQuickFix},
 			FilePatterns: []string{"unbound.conf*"},
 			Heuristics: []Heuristic{
 				{Pattern: mustRe(`(?m)^\s*(server|forward-zone|stub-zone|remote-control):\s*$`), Weight: 16},
@@ -145,6 +147,7 @@ func registerBuiltinProfiles(r *Registry) {
 			Category:     CategoryDirectory,
 			Description:  "OpenLDAP slapd.conf and ldap.conf configuration",
 			SyntaxFile:   "ini",
+			Capabilities: []Capability{CapDetection, CapSyntax, CapCompletion, CapDocumentation, CapQuickFix},
 			FilePatterns: []string{"slapd.conf", "ldap.conf"},
 			Heuristics: []Heuristic{
 				{Pattern: mustRe(`(?m)^\s*(olcDatabase|olcSuffix|olcRootDN|olcRootPW|olcAccess):`), Weight: 20},
@@ -158,9 +161,11 @@ func registerBuiltinProfiles(r *Registry) {
 			Category:     CategoryDirectory,
 			Description:  "LDAP Data Interchange Format (LDIF) directory entries",
 			SyntaxFile:   "ini",
+			Capabilities: []Capability{CapDetection, CapSyntax, CapCompletion, CapDocumentation, CapQuickFix},
 			FilePatterns: []string{"*.ldif"},
 			Heuristics: []Heuristic{
-				{Pattern: mustRe(`(?m)^dn:\s*.+=.+`), Weight: 20},
+				{Pattern: mustRe(`(?m)^dn:\s*`), Weight: 8},
+				{Pattern: mustRe(`(?m)^dn:\s*.+=.+`), Weight: 16},
 				{Pattern: mustRe(`(?m)^objectClass:\s*\S+`), Weight: 16},
 				{Pattern: mustRe(`(?m)^changetype:\s*(add|modify|delete|modrdn)\b`), Weight: 16},
 			},
@@ -188,6 +193,7 @@ func registerBuiltinProfiles(r *Registry) {
 			Category:     CategoryWeb,
 			Description:  "Apache HTTP Server (httpd/apache2) configuration",
 			SyntaxFile:   "apacheconf",
+			Capabilities: []Capability{CapDetection, CapSyntax, CapCompletion, CapDocumentation, CapQuickFix},
 			FilePatterns: []string{"httpd.conf", "apache2.conf", "*.vhost"},
 			Heuristics: []Heuristic{
 				{Pattern: mustRe(`(?im)^\s*<(VirtualHost|Directory|Location|IfModule)\b`), Weight: 20},
@@ -245,6 +251,7 @@ func registerBuiltinProfiles(r *Registry) {
 			Category:     CategoryGeneral,
 			Description:  "Generic INI key-value configuration",
 			SyntaxFile:   "ini",
+			Capabilities: []Capability{CapDetection, CapSyntax, CapCompletion},
 			FilePatterns: []string{"*.ini", "*.cfg"},
 			Heuristics: []Heuristic{
 				{Pattern: mustRe(`(?m)^\s*\[[a-zA-Z0-9_ .-]+\]\s*$`), Weight: 6},

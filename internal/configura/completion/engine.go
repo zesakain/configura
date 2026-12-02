@@ -226,4 +226,10 @@ func init() {
 	DefaultEngine.Register("dovecot", NewDictProvider("dovecot", dovecotItems))
 	DefaultEngine.Register("openvpn", NewDictProvider("openvpn", openvpnItems))
 	DefaultEngine.Register("bind9", NewDictProvider("bind9", bind9Items))
+	DefaultEngine.Register("openldap", NewDictProvider("openldap", openldapItems))
+	DefaultEngine.Register("ldif", NewDictProvider("ldif", ldifItems))
+	DefaultEngine.Register("iptables", NewDictProvider("iptables", iptablesItems))
+	DefaultEngine.Register("unbound", NewDictProvider("unbound", unboundItems))
+	DefaultEngine.Register("apache", NewDictProvider("apache", apacheItems))
+	DefaultEngine.Register("ini", NewINIProvider())
 }

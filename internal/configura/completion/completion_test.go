@@ -276,3 +276,40 @@ func TestNginxWireGuardJSONTOMLProviders(t *testing.T) {
 		assert.Contains(t, labelsOf(res.Items), "false")
 	})
 }
+
+func TestAll16BuiltinsHaveCompletion(t *testing.T) {
+	opts := DefaultOptions()
+
+	cases := []struct {
+		profileID string
+		line      string
+		wantLabel string
+	}{
+		{"nftables", "tab", "table"},
+		{"iptables", "--dp", "--dport"},
+		{"openvpn", "tls-cr", "tls-crypt"},
+		{"wireguard", "[Int", "[Interface]"},
+		{"bind9", "allow-q", "allow-query"},
+		{"unbound", "qname", "qname-minimisation:"},
+		{"postfix", "myhost", "myhostname"},
+		{"dovecot", "mail_loc", "mail_location"},
+		{"openldap", "dn", "dn:"},
+		{"openldap", "olcSuf", "olcSuffix:"},
+		{"ldif", "dn", "dn:"},
+		{"ldif", "objectC", "objectClass:"},
+		{"nginx", "work", "worker_processes"},
+		{"apache", "ServerN", "ServerName"},
+		{"yaml", "enab: tr", "true"},
+		{"json", `{"a": tr`, "true"},
+		{"toml", "a = tr", "true"},
+		{"ini", "a = tr", "true"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.profileID+"_"+tc.line, func(t *testing.T) {
+			ctx := BuildContext([]string{tc.line}, 0, len(tc.line), tc.profileID)
+			res := DefaultEngine.Complete(ctx, opts)
+			assert.Contains(t, labelsOf(res.Items), tc.wantLabel)
+		})
+	}
+}

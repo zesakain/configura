@@ -653,9 +653,20 @@ func (h *BufPane) DoRuneInsert(r rune) {
 }
 
 func (h *BufPane) onInlineEdit(r rune) {
-	if h.Buf == nil || h.Buf.ActiveProfile() == nil {
+	if h.Buf == nil {
 		CompletionPopup.Close()
 		return
+	}
+	if h.Buf.ActiveProfile() == nil {
+		if h.Buf.EnsureProfileState().Mode == "auto" && h.Buf.LinesNum() <= 100 {
+			if p := h.Buf.DetectProfile(); p != nil {
+				h.Buf.UpdateRules()
+			}
+		}
+		if h.Buf.ActiveProfile() == nil {
+			CompletionPopup.Close()
+			return
+		}
 	}
 	if !isCompletionTokenRune(r) {
 		CompletionPopup.Close()
