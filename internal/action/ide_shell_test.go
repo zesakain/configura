@@ -121,3 +121,62 @@ func TestIntelligenceTabShortcuts(t *testing.T) {
 	assert.True(t, IDEShell.HandleEvent(tcell.NewEventKey(tcell.KeyCtrlBackslash, 0, tcell.ModNone, "")))
 	assert.Equal(t, layout.PanelExplorer, IDEShell.Config.Focus)
 }
+
+func TestDocsTabSearchUpDownAndEnter(t *testing.T) {
+	tmp := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(tmp, "bind9"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(tmp, "libnftables1"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(tmp, "libnftnl11"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(tmp, "nftables"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(tmp, "nftables", "README.Debian"), []byte("nftables docs\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(tmp, "nftables", "copyright"), []byte("GPL\n"), 0o644))
+
+	shell := NewIDEShell()
+	shell.DocTree = explorer.NewTree(tmp)
+	shell.ComputeLayout(120, 36, 1, 1)
+	shell.Config.Focus = layout.PanelIntelligence
+	shell.IntelTab = 1
+
+	// Normal mode: Down + Enter expands bind9
+	assert.True(t, shell.HandleEvent(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone, "")))
+	nodes := shell.DocTree.VisibleNodes()
+	require.NotEmpty(t, nodes)
+	assert.Equal(t, "bind9", nodes[0].Name)
+	assert.True(t, nodes[0].Expanded)
+
+	// Enter search mode via '/'
+	assert.True(t, shell.HandleEvent(tcell.NewEventKey(tcell.KeyRune, '/', tcell.ModNone, "")))
+	assert.True(t, shell.docSearchMode)
+
+	for _, ch := range "nft" {
+		assert.True(t, shell.HandleEvent(tcell.NewEventKey(tcell.KeyRune, ch, tcell.ModNone, "")))
+	}
+	assert.Equal(t, "nft", shell.DocTree.Filter)
+	filtered := shell.DocTree.VisibleNodes()
+	require.Len(t, filtered, 3)
+	assert.Equal(t, "nftables", filtered[2].Name)
+
+	// Up/Down works inside docSearchMode
+	assert.True(t, shell.HandleEvent(tcell.NewEventKey(tcell.KeyDown, 0, tcell.ModNone, "")))
+	assert.True(t, shell.HandleEvent(tcell.NewEventKey(tcell.KeyDown, 0, tcell.ModNone, "")))
+	assert.Equal(t, 2, shell.DocTree.Selected)
+	assert.True(t, shell.HandleEvent(tcell.NewEventKey(tcell.KeyUp, 0, tcell.ModNone, "")))
+	assert.Equal(t, 1, shell.DocTree.Selected)
+	assert.True(t, shell.HandleEvent(tcell.NewEventKey(tcell.KeyDown, 0, tcell.ModNone, "")))
+	assert.Equal(t, 2, shell.DocTree.Selected)
+
+	// Enter in docSearchMode exits search mode, expands nftables, and reveals its children
+	assert.True(t, shell.HandleEvent(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone, "")))
+	assert.False(t, shell.docSearchMode)
+	assert.Equal(t, "", shell.DocTree.Filter)
+
+	all := shell.DocTree.VisibleNodes()
+	require.GreaterOrEqual(t, shell.DocTree.Selected, 0)
+	require.Less(t, shell.DocTree.Selected, len(all))
+	assert.Equal(t, "nftables", all[shell.DocTree.Selected].Name)
+	assert.True(t, all[shell.DocTree.Selected].Expanded)
+
+	// Next item under nftables is copyright (case-insensitive alphabetical order)
+	assert.True(t, shell.HandleEvent(tcell.NewEventKey(tcell.KeyDown, 0, tcell.ModNone, "")))
+	assert.Equal(t, "copyright", all[shell.DocTree.Selected].Name)
+}

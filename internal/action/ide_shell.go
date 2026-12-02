@@ -726,8 +726,20 @@ func (s *IDEShellState) handleSidebarKey(ke *tcell.EventKey, tab *int, count int
 			s.DocTree.Filter = ""
 			s.DocTree.Selected = 0
 			return true
+		case tcell.KeyUp:
+			if s.DocTree.Selected > 0 {
+				s.DocTree.Selected--
+			}
+			return true
+		case tcell.KeyDown:
+			nodes := s.DocTree.VisibleNodes()
+			if s.DocTree.Selected < len(nodes)-1 {
+				s.DocTree.Selected++
+			}
+			return true
 		case tcell.KeyEnter:
 			s.docSearchMode = false
+			s.activateDocTreeNode(s.DocTree.Selected)
 			return true
 		case tcell.KeyBackspace, tcell.KeyBackspace2:
 			if len(s.DocTree.Filter) > 0 {
@@ -859,6 +871,15 @@ func (s *IDEShellState) activateDocTreeNode(idx int) {
 	n := nodes[idx]
 	if n.IsDir {
 		_ = s.DocTree.ToggleExpand(idx)
+		if n.Expanded && s.DocTree.Filter != "" {
+			s.DocTree.Filter = ""
+			for i, vn := range s.DocTree.VisibleNodes() {
+				if vn == n {
+					s.DocTree.Selected = i
+					break
+				}
+			}
+		}
 		return
 	}
 	if Tabs == nil || len(Tabs.List) == 0 || MainTab().CurPane() == nil {
