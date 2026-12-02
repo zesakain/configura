@@ -669,8 +669,12 @@ func (h *BufPane) onInlineEdit(r rune) {
 		}
 	}
 	if !isCompletionTokenRune(r) {
-		CompletionPopup.Close()
 		h.trySmartAutoCorrectBeforeDelimiter()
+		if r == ' ' || r == '=' || r == ':' {
+			CompletionPopup.AutoTriggerAfterDelimiter(h, r)
+		} else {
+			CompletionPopup.Close()
+		}
 		return
 	}
 	if CompletionPopup.Active {

@@ -46,6 +46,42 @@ func (cp *CompletionPopupState) AutoTrigger(bp *BufPane) bool {
 	return cp.openWithMode(bp, false, false)
 }
 
+// AutoTriggerAfterDelimiter opens inline completion after a space, '=', or ':'
+// only when the provider returns parameter/value suggestions for the preceding keyword.
+func (cp *CompletionPopupState) AutoTriggerAfterDelimiter(bp *BufPane, r rune) bool {
+	if bp == nil || bp.Buf == nil || !completion.IsValueDelimiter(r) {
+		cp.Close()
+		return false
+	}
+	if auto, ok := bp.Buf.Settings["configura.autocompletion"].(bool); ok && !auto {
+		cp.Close()
+		return false
+	}
+	opts := bp.Buf.CompletionOptions()
+	if !opts.Enabled {
+		cp.Close()
+		return false
+	}
+	opts.MinPrefix = 0
+	ctx, res := bp.Buf.CompleteAtCursorWithOptions(opts)
+	if strings.TrimSpace(ctx.BeforeCursor) == "" || !isContextualValueResult(res) {
+		cp.Close()
+		return false
+	}
+	cp.activate(bp, ctx, res, opts, false)
+	return true
+}
+
+func isContextualValueResult(res completion.Result) bool {
+	for _, it := range res.Items {
+		switch it.Kind {
+		case completion.KindValue, completion.KindType, completion.KindHook, completion.KindPolicy, completion.KindVerdict, completion.KindProperty:
+			return true
+		}
+	}
+	return false
+}
+
 func (cp *CompletionPopupState) openWithMode(bp *BufPane, manual, notifyEmpty bool) bool {
 	if bp == nil || bp.Buf == nil {
 		return false
@@ -62,10 +98,22 @@ func (cp *CompletionPopupState) openWithMode(bp *BufPane, manual, notifyEmpty bo
 		opts.MinPrefix = 0
 	}
 
-	ctx, res := bp.Buf.CompleteAtCursor()
+	ctx, res := bp.Buf.CompleteAtCursorWithOptions(opts)
 	if !manual && opts.MinPrefix > 0 && len([]rune(ctx.Prefix)) < opts.MinPrefix {
-		cp.Close()
-		return false
+		if strings.TrimSpace(ctx.BeforeCursor) != "" {
+			valOpts := opts
+			valOpts.MinPrefix = 0
+			vCtx, vRes := bp.Buf.CompleteAtCursorWithOptions(valOpts)
+			if isContextualValueResult(vRes) {
+				ctx, res = vCtx, vRes
+			} else {
+				cp.Close()
+				return false
+			}
+		} else {
+			cp.Close()
+			return false
+		}
 	}
 	if len(res.Items) == 0 {
 		cp.Close()
@@ -75,6 +123,11 @@ func (cp *CompletionPopupState) openWithMode(bp *BufPane, manual, notifyEmpty bo
 		return false
 	}
 
+	cp.activate(bp, ctx, res, opts, manual)
+	return true
+}
+
+func (cp *CompletionPopupState) activate(bp *BufPane, ctx completion.Context, res completion.Result, opts completion.Options, manual bool) {
 	c := bp.Buf.GetActiveCursor()
 	cp.Active = true
 	cp.manual = manual
@@ -90,7 +143,6 @@ func (cp *CompletionPopupState) openWithMode(bp *BufPane, manual, notifyEmpty bo
 	cp.showDocs = opts.ShowDocs
 	cp.replaceStart = buffer.Loc{X: ctx.ReplaceStartCol, Y: c.Y}
 	cp.replaceEnd = buffer.Loc{X: ctx.ReplaceEndCol, Y: c.Y}
-	return true
 }
 
 // RefreshAfterEdit updates inline suggestions after the user types or deletes characters.
@@ -98,8 +150,11 @@ func (cp *CompletionPopupState) RefreshAfterEdit(bp *BufPane) {
 	if !cp.Active || bp == nil || bp.Buf == nil {
 		return
 	}
-	ctx, res := bp.Buf.CompleteAtCursor()
-	if (!cp.manual && ctx.Prefix == "") || len(res.Items) == 0 {
+	opts := bp.Buf.CompletionOptions()
+	opts.MinPrefix = 0
+	ctx, res := bp.Buf.CompleteAtCursorWithOptions(opts)
+	keepEmptyPrefix := cp.manual || (strings.TrimSpace(ctx.BeforeCursor) != "" && isContextualValueResult(res))
+	if (!keepEmptyPrefix && ctx.Prefix == "") || len(res.Items) == 0 {
 		cp.Close()
 		return
 	}
@@ -161,9 +216,13 @@ func (cp *CompletionPopupState) Accept() bool {
 		insert = item.Label
 	}
 
-	cp.pane.Buf.Replace(start, end, insert)
-	cp.pane.Relocate()
+	bp := cp.pane
+	bp.Buf.Replace(start, end, insert)
+	bp.Relocate()
 	cp.Close()
+	if !item.IsSnippet && (strings.HasSuffix(insert, " ") || strings.HasSuffix(insert, "=") || strings.HasSuffix(insert, ":")) {
+		cp.AutoTriggerAfterDelimiter(bp, ' ')
+	}
 	return true
 }
 

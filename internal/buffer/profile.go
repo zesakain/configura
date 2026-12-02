@@ -167,6 +167,11 @@ func (b *Buffer) CompletionOptions() completion.Options {
 
 // CompleteAtCursor builds a completion context for the active cursor and runs the completion engine.
 func (b *Buffer) CompleteAtCursor() (completion.Context, completion.Result) {
+	return b.CompleteAtCursorWithOptions(b.CompletionOptions())
+}
+
+// CompleteAtCursorWithOptions builds a completion context and runs the engine with explicit options.
+func (b *Buffer) CompleteAtCursorWithOptions(opts completion.Options) (completion.Context, completion.Result) {
 	c := b.GetActiveCursor()
 	lines := make([]string, b.LinesNum())
 	for i := 0; i < b.LinesNum(); i++ {
@@ -174,7 +179,7 @@ func (b *Buffer) CompleteAtCursor() (completion.Context, completion.Result) {
 	}
 	profileID := b.EnsureProfileState().EffectiveProfileID()
 	ctx := completion.BuildContext(lines, c.Y, c.X, profileID)
-	res := completion.DefaultEngine.Complete(ctx, b.CompletionOptions())
+	res := completion.DefaultEngine.Complete(ctx, opts)
 	return ctx, res
 }
 

@@ -54,4 +54,37 @@ func TestCompletionPopupNftablesAndYAML(t *testing.T) {
 		assert.False(t, cp.Open(bp, false))
 		assert.False(t, cp.Active)
 	})
+
+	t.Run("auto-trigger after space delimiter suggests nftables values even with minprefix=2", func(t *testing.T) {
+		content := "table inet filter {\n    chain input {\n        type \n    }\n}\n"
+		buf := buffer.NewBufferFromString(content, "rules_autoval", buffer.BTDefault)
+		buf.GetActiveCursor().GotoLoc(buffer.Loc{X: 13, Y: 2})
+		bp := NewBufPaneFromBuf(buf, nil)
+
+		cp := &CompletionPopupState{}
+		ok := cp.AutoTriggerAfterDelimiter(bp, ' ')
+		require.True(t, ok)
+		require.True(t, cp.Active)
+		var labels []string
+		for _, it := range cp.items {
+			labels = append(labels, it.Label)
+		}
+		assert.Subset(t, labels, []string{"filter", "nat", "route"})
+	})
+
+	t.Run("accepting keyword with trailing space chains into value completion without duplication", func(t *testing.T) {
+		content := "table inet filter {\n    chain input {\n        pol\n    }\n}\n"
+		buf := buffer.NewBufferFromString(content, "rules_chain", buffer.BTDefault)
+		buf.GetActiveCursor().GotoLoc(buffer.Loc{X: 11, Y: 2})
+		bp := NewBufPaneFromBuf(buf, nil)
+
+		cp := &CompletionPopupState{}
+		require.True(t, cp.Open(bp, false))
+		require.NotEmpty(t, cp.items)
+		assert.Equal(t, "policy", cp.items[0].Label)
+
+		// Accept "policy " -> should insert "policy " and immediately chain to accept/drop
+		assert.True(t, cp.HandleEvent(tcell.NewEventKey(tcell.KeyTab, 0, tcell.ModNone, "")))
+		assert.Equal(t, "        policy ", string(buf.LineBytes(2)))
+	})
 }
