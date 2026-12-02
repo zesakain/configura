@@ -25,7 +25,9 @@ type IDEShellState struct {
 	IntelTab  int // 0: Completion, 1: Docs, 2: Profile
 	BottomTab int // 0: Output, 1: Problems, 2: Logs
 
-	intelDocListY int
+	intelDocListY   int
+	intelDocSearchY int
+	docSearchMode   bool
 
 	outputLines []string
 
@@ -332,15 +334,26 @@ func (s *IDEShellState) drawIntelligence(r layout.Region, th *theme.Theme, gl th
 				drawClippedText(ix+1, bodyY+row, iw-2, line, th.StyleCyan())
 			}
 		}
-	case 1: // Full /usr/share/doc directory tree browser
+	case 1: // Full /usr/share/doc directory tree browser with live search
 		if s.DocTree == nil || s.DocTree.Root == nil {
 			drawClippedText(ix+1, bodyY, iw-2, "/usr/share/doc unavailable", th.StyleMuted())
 			return
 		}
 		nodes := s.DocTree.VisibleNodes()
 		drawClippedText(ix+1, bodyY, iw-2, fmt.Sprintf("/usr/share/doc (%d)", len(nodes)), th.StylePurple())
-		s.intelDocListY = bodyY + 1
-		listH := bodyH - 1
+
+		s.intelDocSearchY = bodyY + 1
+		if bodyH >= 3 {
+			fillRect(ix, s.intelDocSearchY, iw, 1, ' ', th.StylePanelAlt())
+			prefix := "/: "
+			if s.docSearchMode {
+				prefix = "Search: "
+			}
+			drawClippedText(ix+1, s.intelDocSearchY, iw-2, prefix+s.DocTree.Filter+"_", th.StyleCyan())
+		}
+
+		s.intelDocListY = bodyY + 2
+		listH := bodyH - 2
 		if listH < 1 {
 			listH = 1
 		}
@@ -550,14 +563,21 @@ func (s *IDEShellState) HandleEvent(event tcell.Event) bool {
 					case relX >= 14 && relX < 20:
 						s.IntelTab = 2
 					}
-				} else if s.IntelTab == 1 && s.DocTree != nil && s.intelDocListY > 0 && my >= s.intelDocListY && my < s.Layout.Intelligence.Y+s.Layout.Intelligence.H-1 {
-					idx := s.DocTree.Scroll + (my - s.intelDocListY)
-					nodes := s.DocTree.VisibleNodes()
-					if idx >= 0 && idx < len(nodes) {
-						if s.DocTree.Selected == idx {
-							s.activateDocTreeNode(idx)
-						} else {
-							s.DocTree.Selected = idx
+				} else if s.IntelTab == 1 && s.DocTree != nil {
+					if s.intelDocSearchY > 0 && my == s.intelDocSearchY {
+						s.docSearchMode = true
+						return true
+					}
+					if s.intelDocListY > 0 && my >= s.intelDocListY && my < s.Layout.Intelligence.Y+s.Layout.Intelligence.H-1 {
+						s.docSearchMode = false
+						idx := s.DocTree.Scroll + (my - s.intelDocListY)
+						nodes := s.DocTree.VisibleNodes()
+						if idx >= 0 && idx < len(nodes) {
+							if s.DocTree.Selected == idx {
+								s.activateDocTreeNode(idx)
+							} else {
+								s.DocTree.Selected = idx
+							}
 						}
 					}
 				}
@@ -595,6 +615,31 @@ func (s *IDEShellState) HandleEvent(event tcell.Event) bool {
 }
 
 func (s *IDEShellState) handleSidebarKey(ke *tcell.EventKey, tab *int, count int) bool {
+	if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 && s.docSearchMode && s.DocTree != nil {
+		switch ke.Key() {
+		case tcell.KeyEsc:
+			s.docSearchMode = false
+			s.DocTree.Filter = ""
+			s.DocTree.Selected = 0
+			return true
+		case tcell.KeyEnter:
+			s.docSearchMode = false
+			return true
+		case tcell.KeyBackspace, tcell.KeyBackspace2:
+			if len(s.DocTree.Filter) > 0 {
+				r := []rune(s.DocTree.Filter)
+				s.DocTree.Filter = string(r[:len(r)-1])
+				s.DocTree.Selected = 0
+			}
+			return true
+		case tcell.KeyRune:
+			s.DocTree.Filter += string(ke.Rune())
+			s.DocTree.Selected = 0
+			return true
+		}
+		return true
+	}
+
 	switch ke.Key() {
 	case tcell.KeyEsc, tcell.KeyTab:
 		s.Config.Focus = layout.PanelEditor
@@ -623,6 +668,11 @@ func (s *IDEShellState) handleSidebarKey(ke *tcell.EventKey, tab *int, count int
 	case tcell.KeyEnter:
 		if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 && s.DocTree != nil {
 			s.activateDocTreeNode(s.DocTree.Selected)
+		}
+		return true
+	case tcell.KeyRune:
+		if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 && ke.Rune() == '/' {
+			s.docSearchMode = true
 		}
 		return true
 	}

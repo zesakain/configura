@@ -39,7 +39,21 @@ func TestIDEShellFocusAndPanelSwitching(t *testing.T) {
 	assert.True(t, shell.HandleEvent(tcell.NewEventMouse(mx, my, tcell.WheelUp, tcell.ModNone, "")))
 	assert.Equal(t, 0, shell.DocTree.Selected)
 
-	// Escape returns focus to editor
+	// Live search in DOCS tab with '/'
+	assert.True(t, shell.HandleEvent(tcell.NewEventKey(tcell.KeyRune, '/', tcell.ModNone, "")))
+	assert.True(t, shell.docSearchMode)
+	for _, r := range "ngi" {
+		assert.True(t, shell.HandleEvent(tcell.NewEventKey(tcell.KeyRune, r, tcell.ModNone, "")))
+	}
+	assert.Equal(t, "ngi", shell.DocTree.Filter)
+	assert.Len(t, shell.DocTree.VisibleNodes(), 1)
+	assert.Equal(t, "nginx", shell.DocTree.VisibleNodes()[0].Name)
+
+	// Escape clears search when in searchMode, second Escape returns focus to editor
+	assert.True(t, shell.HandleEvent(tcell.NewEventKey(tcell.KeyEsc, 0, tcell.ModNone, "")))
+	assert.False(t, shell.docSearchMode)
+	assert.Equal(t, "", shell.DocTree.Filter)
+
 	assert.True(t, shell.HandleEvent(tcell.NewEventKey(tcell.KeyEsc, 0, tcell.ModNone, "")))
 	assert.Equal(t, layout.PanelEditor, shell.Config.Focus)
 }
