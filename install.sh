@@ -81,7 +81,6 @@ if [[ "$CHANNEL" != "auto" && "$CHANNEL" != "stable" && "$CHANNEL" != "nightly" 
     exit 1
 fi
 
-# User-friendly default scope: root -> system-wide, non-root -> ~/.local/bin
 if [[ "$USER_ONLY" -eq 0 && "$SYSTEM_WIDE" -eq 0 ]]; then
     if [[ "$(id -u)" -eq 0 ]]; then
         SYSTEM_WIDE=1
@@ -106,37 +105,12 @@ case "$(uname -m)" in
         ;;
 esac
 
-for cmd in curl sha256sum tar; do
+for cmd in curl sha256sum tar awk; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
         echo "Required command not found: $cmd" >&2
         exit 1
     fi
 done
-
-if [[ -n "$VERSION" ]]; then
-    RELEASE_TAG="$VERSION"
-elif [[ "$CHANNEL" == "nightly" ]]; then
-    RELEASE_TAG="nightly"
-elif [[ "$CHANNEL" == "stable" ]]; then
-    API_URL="https://api.github.com/repos/${REPO}/releases/latest"
-    RELEASE_TAG="$(curl -fsSL "$API_URL" 2>/dev/null | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1 || true)"
-    if [[ -z "$RELEASE_TAG" ]]; then
-        echo "No stable release found for ${REPO}. Use --nightly to install the nightly build." >&2
-        exit 1
-    fi
-else
-    # auto: prefer latest stable release, fall back to latest available release (e.g. nightly)
-    RELEASE_TAG="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1 || true)"
-    if [[ -z "$RELEASE_TAG" ]]; then
-        RELEASE_TAG="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases?per_page=5" 2>/dev/null | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1 || true)"
-    fi
-    if [[ -z "$RELEASE_TAG" ]]; then
-        RELEASE_TAG="nightly"
-    fi
-fi
-
-BASE_URL="https://github.com/${REPO}/releases/download/${RELEASE_TAG}"
-SUMS_URL="${BASE_URL}/SHA256SUMS"
 
 if [[ "$METHOD" == "auto" ]]; then
     if [[ "$USER_ONLY" -eq 0 ]] && command -v dpkg >/dev/null 2>&1 && [[ -f /etc/debian_version ]]; then
@@ -146,45 +120,104 @@ if [[ "$METHOD" == "auto" ]]; then
     fi
 fi
 
-if [[ "$DRY_RUN" -eq 1 ]]; then
-    echo "==> Channel: ${CHANNEL} | Tag: ${RELEASE_TAG} | Arch: ${ARCH} | Method: ${METHOD}"
-    echo "==> Checksums: ${SUMS_URL}"
-    echo "[dry-run] Would resolve ${ARCH} ${METHOD} asset from SHA256SUMS, verify SHA256, and install (user_only=${USER_ONLY})."
-    exit 0
-fi
-
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-echo "==> Fetching checksums from ${SUMS_URL}..."
-if ! curl -fsSL "$SUMS_URL" -o "${TMP_DIR}/SHA256SUMS"; then
-    echo "Failed to download ${SUMS_URL}. Verify release '${RELEASE_TAG}' exists." >&2
-    exit 1
-fi
-
-if [[ "$METHOD" == "deb" ]]; then
-    ASSET="$(awk '{print $2}' "${TMP_DIR}/SHA256SUMS" | grep -E "^configura_.*_${ARCH}\.deb$" | head -n1 || true)"
+if [[ -n "$VERSION" ]]; then
+    API_URL="https://api.github.com/repos/${REPO}/releases/tags/${VERSION}"
+    RELEASE_JSON="$(curl -fsSL "$API_URL")"
 else
-    ASSET="$(awk '{print $2}' "${TMP_DIR}/SHA256SUMS" | grep -E "^configura_.*_linux_${ARCH}\.tar\.gz$" | head -n1 || true)"
+    API_URL="https://api.github.com/repos/${REPO}/releases?per_page=10"
+    RELEASE_JSON="$(curl -fsSL "$API_URL")"
 fi
 
-if [[ -z "$ASSET" ]]; then
-    echo "Could not find ${ARCH} ${METHOD} asset in ${SUMS_URL}" >&2
+# Dynamically select the appropriate release and extract tag + asset URLs from GitHub API JSON.
+select_release_info() {
+    local want_channel="$1"
+    awk -v chan="$want_channel" -v arch="$ARCH" -v method="$METHOD" '
+    function unquote(s) {
+        gsub(/^[[:space:]]*"|"[[:space:]]*,?[[:space:]]*$/, "", s)
+        return s
+    }
+    /"tag_name"[[:space:]]*:/ {
+        if (in_rel && !draft) {
+            save_rel()
+        }
+        in_rel = 1
+        tag = $0; sub(/.*"tag_name"[[:space:]]*:[[:space:]]*"/, "", tag); sub(/".*/, "", tag)
+        prerelease = 0; draft = 0; sums_url = ""; deb_url = ""; tar_url = ""
+        next
+    }
+    /"draft"[[:space:]]*:[[:space:]]*true/ { draft = 1; next }
+    /"prerelease"[[:space:]]*:[[:space:]]*true/ { prerelease = 1; next }
+    /"browser_download_url"[[:space:]]*:/ {
+        u = $0; sub(/.*"browser_download_url"[[:space:]]*:[[:space:]]*"/, "", u); sub(/".*/, "", u)
+        if (u ~ /\/SHA256SUMS$/) sums_url = u
+        if (u ~ ("_" arch "\\.deb$") && deb_url == "") deb_url = u
+        if (u ~ ("_linux_" arch "\\.tar\\.gz$") && tar_url == "") tar_url = u
+        next
+    }
+    function save_rel(   asset) {
+        asset = (method == "deb") ? deb_url : tar_url
+        if (asset == "") return
+        if (chan == "stable" && prerelease == 1) return
+        if (chan == "nightly" && prerelease == 0) return
+        if (prerelease == 0 && best_stable_tag == "") {
+            best_stable_tag = tag; best_stable_asset = asset; best_stable_sums = sums_url
+        }
+        if (best_any_tag == "") {
+            best_any_tag = tag; best_any_asset = asset; best_any_sums = sums_url
+        }
+    }
+    END {
+        if (in_rel && !draft) save_rel()
+        if (best_stable_tag != "") {
+            print best_stable_tag "\t" best_stable_asset "\t" best_stable_sums
+        } else if (best_any_tag != "") {
+            print best_any_tag "\t" best_any_asset "\t" best_any_sums
+        }
+    }'
+}
+
+RESOLVED="$(printf '%s\n' "$RELEASE_JSON" | select_release_info "$CHANNEL")"
+if [[ -z "$RESOLVED" ]]; then
+    echo "No matching ${CHANNEL} release with ${ARCH} (${METHOD}) package found for ${REPO}." >&2
     exit 1
 fi
 
-ASSET_URL="${BASE_URL}/${ASSET}"
+IFS=$'\t' read -r RELEASE_TAG ASSET_URL SUMS_URL <<< "$RESOLVED"
+ASSET_NAME="$(basename "$ASSET_URL")"
+
 echo "==> Channel: ${CHANNEL} | Tag: ${RELEASE_TAG} | Arch: ${ARCH} | Method: ${METHOD}"
 echo "==> Asset:   ${ASSET_URL}"
 
-echo "==> Downloading ${ASSET}..."
-curl -fL --progress-bar "$ASSET_URL" -o "${TMP_DIR}/${ASSET}"
+if [[ "$DRY_RUN" -eq 1 ]]; then
+    echo "==> Checksums: ${SUMS_URL:-none}"
+    echo "[dry-run] Would download ${ASSET_NAME}, verify SHA256, and install (user_only=${USER_ONLY})."
+    exit 0
+fi
 
-echo "==> Verifying SHA256 checksum..."
-(cd "$TMP_DIR" && grep -F "  ${ASSET}" SHA256SUMS | sha256sum -c -)
+echo "==> Downloading ${ASSET_NAME}..."
+curl -fL --progress-bar "$ASSET_URL" -o "${TMP_DIR}/${ASSET_NAME}"
+
+if [[ -n "$SUMS_URL" ]]; then
+    echo "==> Verifying SHA256 checksum..."
+    curl -fsSL "$SUMS_URL" -o "${TMP_DIR}/SHA256SUMS"
+    ACTUAL_SHA="$(sha256sum "${TMP_DIR}/${ASSET_NAME}" | awk '{print $1}')"
+    EXPECTED_SHA="$(awk -v target="$ASSET_NAME" '{
+        f = $2
+        gsub(/~/, ".", f)
+        if ($2 == target || f == target) { print $1; exit }
+    }' "${TMP_DIR}/SHA256SUMS")"
+    if [[ -z "$EXPECTED_SHA" || "$ACTUAL_SHA" != "$EXPECTED_SHA" ]]; then
+        echo "SHA256 verification failed for ${ASSET_NAME} (expected ${EXPECTED_SHA:-missing}, got ${ACTUAL_SHA})." >&2
+        exit 1
+    fi
+    echo "${ASSET_NAME}: OK"
+fi
 
 if [[ "$USER_ONLY" -eq 1 ]]; then
-    tar -xzf "${TMP_DIR}/${ASSET}" -C "$TMP_DIR" ./configura
+    tar -xzf "${TMP_DIR}/${ASSET_NAME}" -C "$TMP_DIR" ./configura
     DEST_DIR="${HOME}/.local/bin"
     mkdir -p "$DEST_DIR"
     install -m 0755 "${TMP_DIR}/configura" "${DEST_DIR}/configura"
@@ -202,12 +235,12 @@ fi
 
 if [[ "$METHOD" == "deb" ]]; then
     if command -v apt-get >/dev/null 2>&1; then
-        apt-get install -y "${TMP_DIR}/${ASSET}"
+        apt-get install -y "${TMP_DIR}/${ASSET_NAME}"
     else
-        dpkg -i "${TMP_DIR}/${ASSET}"
+        dpkg -i "${TMP_DIR}/${ASSET_NAME}"
     fi
 else
-    tar -xzf "${TMP_DIR}/${ASSET}" -C "$TMP_DIR" ./configura
+    tar -xzf "${TMP_DIR}/${ASSET_NAME}" -C "$TMP_DIR" ./configura
     install -m 0755 "${TMP_DIR}/configura" /usr/local/bin/configura
     echo "==> Installed to /usr/local/bin/configura"
 fi
