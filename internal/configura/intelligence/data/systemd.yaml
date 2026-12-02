@@ -1,0 +1,77 @@
+id: systemd
+name: systemd
+category: init-system
+versions:
+  - "252"
+  - "255"
+  - "256"
+provenance:
+  source: freedesktop.org systemd.service(5) & systemd.unit(5)
+  url: https://www.freedesktop.org/software/systemd/man/systemd.service.html
+  retrieved_date: "2026-12-02"
+  target_version: "252+"
+coverage:
+  detection: good
+  syntax: good
+  completion: good
+  diagnostics: partial
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: systemd-analyze
+  check_args: ["verify", "{file}"]
+  version_args: ["--version"]
+  uses_temp: true
+common_paths:
+  - /etc/systemd/system/
+directives:
+  - name: ExecStart
+    contexts: ["Service"]
+    arg_type: command_path
+    required: true
+    description: Commands with arguments executed when this service is started.
+    example: "ExecStart=/usr/local/bin/app --serve"
+    common_mistake: Path must be absolute in systemd unit files.
+    reference: systemd.service(5)
+  - name: Restart
+    contexts: ["Service"]
+    arg_type: enum
+    accepted_values: ["no", "on-success", "on-failure", "on-abnormal", "on-watchdog", "on-abort", "always"]
+    default: "no"
+    description: Configures whether the service shall be restarted when the service process exits or is killed.
+    example: "Restart=on-failure"
+    reference: systemd.service(5)
+  - name: After
+    contexts: ["Unit"]
+    arg_type: unit_list
+    description: Orders startup after the listed units have finished starting up.
+    example: "After=network-online.target"
+    reference: systemd.unit(5)
+  - name: WantedBy
+    contexts: ["Install"]
+    arg_type: unit_list
+    description: Creates a Wants= dependency symlink in the specified target's .wants/ directory on enable.
+    example: "WantedBy=multi-user.target"
+    reference: systemd.unit(5)
+snippets:
+  - id: systemd-service
+    label: Basic Systemd Service
+    trigger: service-unit
+    description: Standard systemd service unit with restart on failure
+    security_note: Runs as specified User=; avoid running application services as root when possible.
+    body: |
+      [Unit]
+      Description=My Service
+      After=network-online.target
+      Wants=network-online.target
+
+      [Service]
+      Type=simple
+      User=www-data
+      ExecStart=/usr/bin/my-service
+      Restart=on-failure
+
+      [Install]
+      WantedBy=multi-user.target

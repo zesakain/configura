@@ -1,0 +1,78 @@
+id: nginx
+name: Nginx
+category: web-server
+versions:
+  - "1.22"
+  - "1.24"
+  - "1.26"
+provenance:
+  source: Official Nginx Documentation
+  url: https://nginx.org/en/docs/
+  retrieved_date: "2026-12-02"
+  target_version: "1.24+"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: good
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: nginx
+  check_args: ["-t", "-c", "{file}"]
+  version_args: ["-v"]
+  uses_temp: true
+common_paths:
+  - /etc/nginx/nginx.conf
+  - /etc/nginx/sites-available/default
+directives:
+  - name: listen
+    contexts: ["server"]
+    arg_type: address:port
+    default: "*:80"
+    description: Sets the address and port for IP, or the path for a UNIX-domain socket on which the server will accept requests.
+    example: "listen 80 default_server;"
+    related: ["server_name", "ssl_certificate"]
+    reference: ngx_http_core_module#listen
+  - name: server_name
+    contexts: ["server"]
+    arg_type: domain_list
+    default: '""'
+    description: Sets names of a virtual server.
+    example: "server_name example.com www.example.com;"
+    related: ["listen"]
+    reference: ngx_http_core_module#server_name
+  - name: proxy_pass
+    contexts: ["location", "if"]
+    arg_type: url
+    description: Sets the protocol and address of a proxied server and an optional URI to which a location should be mapped.
+    example: "proxy_pass http://127.0.0.1:8080;"
+    common_mistake: Using a trailing slash changes URI replacement behavior.
+    related: ["proxy_set_header", "proxy_http_version"]
+    reference: ngx_http_proxy_module#proxy_pass
+  - name: ssl_protocols
+    contexts: ["http", "server"]
+    arg_type: tls_versions
+    default: "TLSv1.2 TLSv1.3"
+    description: Enables the specified TLS protocols.
+    example: "ssl_protocols TLSv1.2 TLSv1.3;"
+    common_mistake: Avoid TLSv1 and TLSv1.1 as they are deprecated and insecure.
+    reference: ngx_http_ssl_module#ssl_protocols
+snippets:
+  - id: nginx-reverse-proxy
+    label: Reverse Proxy Server
+    trigger: server-proxy
+    description: Basic Nginx HTTP reverse proxy server block
+    security_note: Exposes port 80; pair with TLS termination for production traffic.
+    body: |
+      server {
+          listen 80;
+          server_name example.com;
+          location / {
+              proxy_pass http://127.0.0.1:8080;
+              proxy_set_header Host $host;
+              proxy_set_header X-Real-IP $remote_addr;
+          }
+      }

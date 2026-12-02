@@ -1,0 +1,50 @@
+id: haproxy
+name: HAProxy
+category: web-server
+versions:
+  - "2.6"
+  - "2.8"
+  - "3.0"
+provenance:
+  source: HAProxy Configuration Manual
+  url: https://docs.haproxy.org/
+  retrieved_date: "2026-12-02"
+  target_version: "2.6+"
+coverage:
+  detection: complete
+  syntax: good
+  completion: good
+  diagnostics: partial
+  correction: good
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: haproxy
+  check_args: ["-c", "-f", "{file}"]
+  version_args: ["-v"]
+  uses_temp: true
+common_paths:
+  - /etc/haproxy/haproxy.cfg
+directives:
+  - name: bind
+    contexts: ["frontend", "listen"]
+    arg_type: address:port
+    description: Defines one or several listening addresses and/or ports in a frontend.
+    example: "bind *:443 ssl crt /etc/haproxy/certs/web-bundle.pem"
+    reference: haproxy-config#bind
+  - name: balance
+    contexts: ["backend", "defaults"]
+    arg_type: enum
+    accepted_values: ["roundrobin", "leastconn", "source", "uri"]
+    default: "roundrobin"
+    description: Defines the load balancing algorithm used in a backend.
+    example: "balance roundrobin"
+    reference: haproxy-config#balance
+  - name: timeout connect
+    contexts: ["defaults", "backend"]
+    arg_type: duration
+    required: true
+    description: Sets the maximum time to wait for a connection attempt to a server to succeed.
+    example: "timeout connect 5000ms"
+    reference: haproxy-config#timeout-connect

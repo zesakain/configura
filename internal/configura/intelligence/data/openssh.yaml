@@ -1,0 +1,71 @@
+id: openssh
+name: OpenSSH
+category: network-service
+versions:
+  - "8.9"
+  - "9.2"
+  - "9.8"
+provenance:
+  source: OpenBSD sshd_config(5) Manual
+  url: https://man.openbsd.org/sshd_config.5
+  retrieved_date: "2026-12-02"
+  target_version: "9.x"
+coverage:
+  detection: good
+  syntax: good
+  completion: good
+  diagnostics: partial
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: sshd
+  check_args: ["-t", "-f", "{file}"]
+  version_args: ["-V"]
+  uses_temp: true
+common_paths:
+  - /etc/ssh/sshd_config
+directives:
+  - name: PermitRootLogin
+    contexts: ["global", "Match"]
+    arg_type: enum
+    accepted_values: ["prohibit-password", "no", "yes", "forced-commands-only"]
+    default: "prohibit-password"
+    description: Specifies whether root can log in using ssh(1).
+    example: "PermitRootLogin no"
+    common_mistake: Setting PermitRootLogin yes weakens SSH brute-force resistance.
+    reference: sshd_config(5)
+  - name: PasswordAuthentication
+    contexts: ["global", "Match"]
+    arg_type: bool
+    accepted_values: ["yes", "no"]
+    default: "yes"
+    description: Specifies whether password authentication is allowed.
+    example: "PasswordAuthentication no"
+    reference: sshd_config(5)
+  - name: PubkeyAuthentication
+    contexts: ["global", "Match"]
+    arg_type: bool
+    accepted_values: ["yes", "no"]
+    default: "yes"
+    description: Specifies whether public key authentication is allowed.
+    example: "PubkeyAuthentication yes"
+    reference: sshd_config(5)
+  - name: AllowUsers
+    contexts: ["global"]
+    arg_type: user_patterns
+    description: Restricts SSH login to specified user name patterns.
+    example: "AllowUsers sysadmin"
+    reference: sshd_config(5)
+snippets:
+  - id: sshd-hardened
+    label: Hardened SSHD Baseline
+    trigger: sshd-hardened
+    description: Key-only SSH server baseline without root password login
+    security_note: Disables password auth and root login; ensure SSH keys are installed first.
+    body: |
+      PermitRootLogin no
+      PubkeyAuthentication yes
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no

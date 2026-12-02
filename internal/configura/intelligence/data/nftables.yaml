@@ -1,0 +1,70 @@
+id: nftables
+name: nftables
+category: firewall
+versions:
+  - "1.0"
+  - "1.1"
+provenance:
+  source: Netfilter nftables Wiki & nft(8)
+  url: https://wiki.nftables.org/
+  retrieved_date: "2026-12-02"
+  target_version: "1.0+"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: good
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: nft
+  check_args: ["-c", "-f", "{file}"]
+  version_args: ["-v"]
+  uses_temp: true
+common_paths:
+  - /etc/nftables.conf
+directives:
+  - name: flush ruleset
+    contexts: ["top"]
+    arg_type: none
+    description: Clears all existing tables, chains, and rules atomically before loading the new ruleset.
+    example: "flush ruleset"
+    reference: nft(8)
+  - name: policy
+    contexts: ["chain"]
+    arg_type: verdict
+    accepted_values: ["accept", "drop"]
+    default: "accept"
+    description: Sets the default verdict for a base chain when no rule matches.
+    example: "type filter hook input priority filter; policy drop;"
+    common_mistake: Setting policy drop on input without allowing established,related or SSH locks out remote access.
+    reference: nft(8)
+  - name: dnat to
+    contexts: ["chain"]
+    arg_type: ip_port
+    description: Translates destination IP address and/or port in prerouting nat chains.
+    example: "tcp dport 80 dnat to 10.0.2.10"
+    reference: nft(8)
+  - name: masquerade
+    contexts: ["chain"]
+    arg_type: none
+    description: Dynamically rewrites source IP to the outgoing interface address in postrouting nat chains.
+    example: "oifname \"ens19\" masquerade"
+    reference: nft(8)
+snippets:
+  - id: nft-inet-filter
+    label: Stateful Inet Filter
+    trigger: inet-filter
+    description: Dual-stack IPv4/IPv6 stateful firewall baseline
+    security_note: Default drop on input & forward; explicitly allow management/SSH before applying.
+    body: |
+      flush ruleset
+      table inet filter {
+          chain input {
+              type filter hook input priority filter; policy drop;
+              iifname "lo" accept
+              ct state established,related accept
+          }
+      }
