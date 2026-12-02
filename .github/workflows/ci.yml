@@ -52,7 +52,7 @@ jobs:
       - name: Build amd64 and arm64 binaries
         env:
           CONFIGURA_CHANNEL: nightly
-          TARGET_ARCHES: "amd64 arm64"
+          ARCHES: "amd64 arm64"
         run: |
           chmod +x scripts/*.sh
           ./scripts/build.sh

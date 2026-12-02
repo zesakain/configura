@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$ROOT_DIR"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
+cd "$PROJECT_ROOT"
 
 TEST_INSTALL=0
 if [[ "${1:-}" == "--test-install" ]]; then
     TEST_INSTALL=1
 fi
 
-eval "$("${ROOT_DIR}/scripts/generate-metadata.sh")"
-OUT_DIR="${ROOT_DIR}/dist"
+META_ENV="$("${SCRIPT_DIR}/generate-metadata.sh")"
+eval "$META_ENV"
+OUT_DIR="${PROJECT_ROOT}/dist"
 
 if [[ ! -f "${OUT_DIR}/SHA256SUMS" ]]; then
-    echo "Missing ${OUT_DIR}/SHA256SUMS" >&2
+    echo "ERROR: Missing ${OUT_DIR}/SHA256SUMS" >&2
     exit 1
 fi
 
@@ -52,7 +54,7 @@ fi
 
 if [[ "$TEST_INSTALL" -eq 1 ]]; then
     if [[ "$(id -u)" -ne 0 ]] || ! command -v dpkg >/dev/null 2>&1; then
-        echo "--test-install requires root inside a Debian environment" >&2
+        echo "ERROR: --test-install requires root inside a Debian environment" >&2
         exit 1
     fi
     NATIVE_DEB="${OUT_DIR}/configura_${DEB_VERSION}_${NATIVE_ARCH}.deb"

@@ -41,7 +41,7 @@ jobs:
       - name: Build and package (${{ matrix.arch }})
         env:
           CONFIGURA_CHANNEL: nightly
-          TARGET_ARCHES: ${{ matrix.arch }}
+          ARCHES: ${{ matrix.arch }}
         run: |
           chmod +x scripts/*.sh
           ./scripts/build.sh
@@ -50,7 +50,7 @@ jobs:
       - name: Validate package (${{ matrix.arch }})
         env:
           CONFIGURA_CHANNEL: nightly
-          TARGET_ARCHES: ${{ matrix.arch }}
+          ARCHES: ${{ matrix.arch }}
         run: |
           if [[ "${{ matrix.arch }}" == "amd64" ]]; then
             ./scripts/validate-release.sh --test-install

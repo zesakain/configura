@@ -80,7 +80,7 @@ jobs:
         env:
           CONFIGURA_CHANNEL: stable
           CONFIGURA_VERSION: ${{ inputs.tag }}
-          TARGET_ARCHES: ${{ matrix.arch }}
+          ARCHES: ${{ matrix.arch }}
         run: |
           chmod +x scripts/*.sh
           ./scripts/build.sh
@@ -90,7 +90,7 @@ jobs:
         env:
           CONFIGURA_CHANNEL: stable
           CONFIGURA_VERSION: ${{ inputs.tag }}
-          TARGET_ARCHES: ${{ matrix.arch }}
+          ARCHES: ${{ matrix.arch }}
         run: |
           if [[ "${{ matrix.arch }}" == "amd64" ]]; then
             ./scripts/validate-release.sh --test-install

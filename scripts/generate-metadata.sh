@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$ROOT_DIR"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
+cd "$PROJECT_ROOT"
 
-if command -v git >/dev/null 2>&1; then
-    git config --global --add safe.directory "$ROOT_DIR" >/dev/null 2>&1 || true
+if [[ ! -f "${PROJECT_ROOT}/go.mod" ]]; then
+    echo "ERROR: Project root not found at ${PROJECT_ROOT} (missing go.mod)." >&2
+    exit 1
 fi
 
 WRITE_GH_OUTPUT=0
@@ -13,11 +15,48 @@ if [[ "${1:-}" == "--github-output" ]]; then
     WRITE_GH_OUTPUT=1
 fi
 
-HASH="$(git rev-parse --short=8 HEAD)"
-COMMIT_COUNT="$(git rev-list --count HEAD)"
+ARCHES="${ARCHES:-${TARGET_ARCHES:-amd64 arm64}}"
+read -r -a ARCH_ARRAY <<< "$ARCHES"
+if [[ "${#ARCH_ARRAY[@]}" -eq 0 ]]; then
+    echo "ERROR: ARCHES cannot be empty." >&2
+    exit 1
+fi
+for arch in "${ARCH_ARRAY[@]}"; do
+    case "$arch" in
+        amd64|arm64) ;;
+        *)
+            echo "ERROR: Unsupported architecture '$arch' (supported: amd64, arm64)." >&2
+            exit 1
+            ;;
+    esac
+done
+ARCHES="${ARCH_ARRAY[*]}"
+
+HAS_GIT=0
+if command -v git >/dev/null 2>&1; then
+    git config --global --add safe.directory "$PROJECT_ROOT" >/dev/null 2>&1 || true
+    if git -C "$PROJECT_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        HAS_GIT=1
+    fi
+fi
+
+if [[ "$HAS_GIT" -eq 1 ]]; then
+    HASH="$(git -C "$PROJECT_ROOT" rev-parse --short=8 HEAD)"
+    COMMIT_COUNT="$(git -C "$PROJECT_ROOT" rev-list --count HEAD)"
+    LATEST_STABLE_TAG="$(git -C "$PROJECT_ROOT" tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true)"
+else
+    CI_SHA="${CONFIGURA_COMMIT:-${GITHUB_SHA:-}}"
+    if [[ -z "$CI_SHA" ]]; then
+        echo "ERROR: Not a git repository and no explicit CI commit metadata (CONFIGURA_COMMIT or GITHUB_SHA) was supplied." >&2
+        exit 1
+    fi
+    HASH="${CI_SHA:0:8}"
+    COMMIT_COUNT="${CONFIGURA_COMMIT_COUNT:-0}"
+    LATEST_STABLE_TAG=""
+fi
+
 BUILD_DATE="$(date -u +%Y-%m-%d)"
 UTC_COMPACT="$(date -u +%Y%m%d)"
-ARCHES="${TARGET_ARCHES:-amd64 arm64}"
 
 CHANNEL="${CONFIGURA_CHANNEL:-}"
 if [[ -z "$CHANNEL" ]]; then
@@ -28,8 +67,6 @@ if [[ -z "$CHANNEL" ]]; then
     fi
 fi
 
-# Find latest stable vX.Y.Z tag if present, otherwise default base to 0.1.0
-LATEST_STABLE_TAG="$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true)"
 BASE_VER="${LATEST_STABLE_TAG#v}"
 if [[ -z "$BASE_VER" ]]; then
     BASE_VER="0.1.0"
@@ -51,6 +88,8 @@ else
 fi
 
 cat <<EOF
+PROJECT_ROOT="${PROJECT_ROOT}"
+HAS_GIT="${HAS_GIT}"
 CHANNEL="${CHANNEL}"
 VERSION="${VERSION}"
 DEB_VERSION="${DEB_VERSION}"
