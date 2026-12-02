@@ -20,6 +20,7 @@ var (
 )
 
 var htmlTagRe = regexp.MustCompile(`<[^>]+>`)
+var htmlScriptRe = regexp.MustCompile(`(?is)<(script|style)\b[^>]*>.*?</(script|style)>`)
 var roffEscRe = regexp.MustCompile(`\\f[BIPR]|\\f\([^)]+\)|\\\([a-zA-Z0-9]{2}`)
 
 // ReadEntry safely reads and formats a documentation entry in read-only mode.
@@ -128,6 +129,7 @@ func countControlChars(b []byte) int {
 }
 
 func stripHTMLBasic(s string) string {
+	s = htmlScriptRe.ReplaceAllString(s, "")
 	s = strings.ReplaceAll(s, "<br>", "\n")
 	s = strings.ReplaceAll(s, "<br/>", "\n")
 	s = strings.ReplaceAll(s, "</p>", "\n\n")
@@ -137,6 +139,29 @@ func stripHTMLBasic(s string) string {
 	s = strings.ReplaceAll(s, "&gt;", ">")
 	s = strings.ReplaceAll(s, "&amp;", "&")
 	return strings.TrimSpace(s)
+}
+
+// SyntaxHintForEntry returns a Micro syntax filetype hint for a documentation entry.
+func SyntaxHintForEntry(entry DocEntry) string {
+	lower := strings.ToLower(strings.TrimSuffix(entry.Title, ".gz"))
+	switch {
+	case entry.Format == FormatMarkdown || strings.HasSuffix(lower, ".md"):
+		return "markdown"
+	case strings.HasSuffix(lower, ".yaml") || strings.HasSuffix(lower, ".yml"):
+		return "yaml"
+	case strings.HasSuffix(lower, ".json"):
+		return "json"
+	case strings.HasSuffix(lower, ".toml"):
+		return "toml"
+	case strings.HasSuffix(lower, ".nft"):
+		return "nftables"
+	case strings.Contains(strings.ToLower(entry.Package), "nginx") && strings.HasSuffix(lower, ".conf"):
+		return "nginx"
+	case strings.HasSuffix(lower, ".ini") || strings.HasSuffix(lower, ".conf") || strings.HasSuffix(lower, ".cf"):
+		return "ini"
+	default:
+		return "default"
+	}
 }
 
 func stripRoffBasic(s string) string {
