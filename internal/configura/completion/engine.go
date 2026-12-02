@@ -232,5 +232,9 @@ func init() {
 	DefaultEngine.Register("unbound", NewDictProvider("unbound", unboundItems))
 	DefaultEngine.Register("apache", NewDictProvider("apache", apacheItems))
 	DefaultEngine.Register("ini", NewINIProvider())
-	initLKS2026Providers(DefaultEngine)
+	DefaultEngine.Register("haproxy", NewHAProxyProvider())
+	DefaultEngine.Register("ifupdown", NewDictProvider("ifupdown", ifupdownItems))
+	DefaultEngine.Register("sysctl", NewDictProvider("sysctl", sysctlItems))
+	DefaultEngine.Register("openssl", NewDictProvider("openssl", opensslItems))
+	DefaultEngine.Register("roundcube", NewDictProvider("roundcube", roundcubeItems))
 }

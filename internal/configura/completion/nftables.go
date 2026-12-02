@@ -271,6 +271,9 @@ var nftChainRuleItems = []Item{
 	{Label: "return", Detail: "Verdict: return to caller", Documentation: "Returns from a sub-chain to the calling chain.", Kind: KindVerdict, Priority: 70},
 	{Label: "jump", InsertText: "jump ", Detail: "Verdict: jump to chain", Documentation: "Jumps to another chain and returns after it finishes.", Kind: KindVerdict, Priority: 68},
 	{Label: "goto", InsertText: "goto ", Detail: "Verdict: goto chain", Documentation: "Transfers evaluation to another chain without returning.", Kind: KindVerdict, Priority: 65},
+	{Label: "dnat to", InsertText: "dnat to ", Detail: "NAT: destination NAT", Documentation: "Translates destination IP/port in prerouting nat chains.", Kind: KindVerdict, Priority: 86},
+	{Label: "snat to", InsertText: "snat to ", Detail: "NAT: source NAT", Documentation: "Translates source IP/port in postrouting nat chains.", Kind: KindVerdict, Priority: 82},
+	{Label: "masquerade", Detail: "NAT: dynamic source masquerade", Documentation: "Rewrites source IP to outgoing interface address in postrouting nat chains.", Kind: KindVerdict, Priority: 88},
 }
 
 var nftIPFields = []Item{

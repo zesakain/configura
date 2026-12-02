@@ -87,20 +87,19 @@ var profileKeywords = map[string][]string{
 		"ACCEPT", "DROP", "REJECT", "MASQUERADE", "COMMIT",
 	},
 	"haproxy": {
-		"global", "defaults", "frontend", "backend", "listen", "bind", "mode",
-		"option", "timeout", "default_backend", "balance", "roundrobin",
-		"leastconn", "http-request", "http-response", "server", "stats",
-		"ssl-default-bind-ciphersuites", "ssl-default-bind-options",
+		"global", "defaults", "frontend", "backend", "listen", "bind",
+		"default_backend", "use_backend", "balance", "roundrobin", "leastconn",
+		"option", "httplog", "dontlognull", "httpchk", "timeout", "connect",
+		"client", "server", "http-request", "http-response", "redirect", "chroot",
 	},
 	"ifupdown": {
-		"auto", "iface", "inet", "static", "dhcp", "loopback", "address",
-		"gateway", "netmask", "dns-nameservers", "dns-search", "bridge_ports",
-		"pre-up", "post-up",
+		"auto", "allow-hotplug", "iface", "inet", "static", "loopback",
+		"dhcp", "address", "netmask", "gateway", "dns-nameservers", "dns-search",
 	},
 	"openssl": {
-		"distinguished_name", "x509_extensions", "req_extensions",
-		"subjectAltName", "extendedKeyUsage", "basicConstraints", "keyUsage",
-		"subjectKeyIdentifier", "authorityKeyIdentifier", "default_bits", "default_md",
+		"distinguished_name", "x509_extensions", "req_extensions", "default_bits",
+		"default_md", "prompt", "basicConstraints", "keyUsage", "extendedKeyUsage",
+		"subjectAltName", "serverAuth", "clientAuth",
 	},
 }
 
