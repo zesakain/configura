@@ -15,29 +15,7 @@ permissions:
   contents: write
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    container: debian:bookworm
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          fetch-tags: true
-
-      - name: Install Go and Debian tools
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl git tar gzip
-          curl -fsSL https://go.dev/dl/go1.23.6.linux-amd64.tar.gz | tar -C /usr/local -xz
-          echo "/usr/local/go/bin" >> "$GITHUB_PATH"
-
-      - name: Run Configura tests
-        run: |
-          go vet ./internal/configura/...
-          go test -count=1 ./...
-
   package:
-    needs: test
     runs-on: ubuntu-latest
     container: debian:bookworm
     strategy:

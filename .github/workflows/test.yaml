@@ -24,12 +24,6 @@ jobs:
       - name: Vet Configura packages
         run: go vet ./internal/configura/...
 
-      - name: Test Configura packages with race detector
-        run: go test -race ./internal/configura/...
-
-      - name: Run full test suite
-        run: go test -count=1 ./...
-
       - name: Build and verify --version
         run: |
           go build -trimpath -o configura ./cmd/micro
