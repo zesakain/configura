@@ -95,6 +95,13 @@ directives:
     description: Colon-separated list of allowed data channel ciphers negotiated via NCP.
     example: "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305"
     reference: openvpn(8)#--data-ciphers
+  - name: tls-crypt
+    contexts: ["global"]
+    arg_type: path
+    introduced_in: "2.4"
+    description: Encrypts and authenticates all OpenVPN control channel packets with a static pre-shared key.
+    example: "tls-crypt /etc/openvpn/server/tc.key"
+    reference: openvpn(8)#--tls-crypt
 snippets:
   - id: openvpn-server-base
     label: OpenVPN 2.6 Server Base

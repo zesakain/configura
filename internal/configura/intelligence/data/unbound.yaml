@@ -68,6 +68,14 @@ directives:
     description: Prefetches expiring popular cache entries before their TTL reaches zero.
     example: "prefetch: yes"
     reference: unbound.conf(5)#prefetch
+  - name: "qname-minimisation:"
+    contexts: ["server"]
+    arg_type: yes_no
+    default: "yes"
+    accepted_values: ["yes", "no"]
+    description: Sends minimum amount of QNAME information to upstream authoritative servers to improve privacy.
+    example: "qname-minimisation: yes"
+    reference: unbound.conf(5)#qname-minimisation
   - name: name
     contexts: ["forward-zone", "stub-zone"]
     arg_type: domain

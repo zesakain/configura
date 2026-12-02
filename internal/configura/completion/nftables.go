@@ -26,17 +26,29 @@ func (p *NftablesProvider) ID() string {
 	return "nftables"
 }
 
-// Complete generates nftables suggestions based on block scope and preceding tokens.
+type nftBlockFrame struct {
+	kind   nftBlockKind
+	family string
+}
+
+type nftState struct {
+	block       nftBlockKind
+	tableFamily string
+	chainType   string
+	chainHook   string
+}
+
+// Complete generates nftables suggestions based on block scope, family/type/hook compatibility, and preceding tokens.
 func (p *NftablesProvider) Complete(ctx Context) Result {
-	block := detectNftBlock(ctx.Lines, ctx.LineNumber, ctx.BeforeCursor)
+	st := detectNftState(ctx.Lines, ctx.LineNumber, ctx.BeforeCursor)
 	beforePrefix := strings.TrimSpace(strings.TrimSuffix(ctx.BeforeCursor, ctx.Prefix))
 	tokens := tokenizeNftLine(beforePrefix)
 
 	var items []Item
-	if sub := matchNftSubExpression(tokens, block); len(sub) > 0 {
+	if sub := matchNftSubExpression(tokens, st, beforePrefix); len(sub) > 0 {
 		items = sub
 	} else {
-		switch block {
+		switch st.block {
 		case nftBlockTop:
 			items = nftTopLevelItems
 		case nftBlockTable:
@@ -44,7 +56,7 @@ func (p *NftablesProvider) Complete(ctx Context) Result {
 		case nftBlockSet:
 			items = nftSetItems
 		case nftBlockChain:
-			items = append(append([]Item{}, nftChainPropItems...), nftChainRuleItems...)
+			items = filterNftChainItems(st)
 		}
 	}
 
@@ -54,14 +66,20 @@ func (p *NftablesProvider) Complete(ctx Context) Result {
 	}
 }
 
-func detectNftBlock(lines []string, curLine int, beforeCursor string) nftBlockKind {
-	stack := []nftBlockKind{nftBlockTop}
+func detectNftState(lines []string, curLine int, beforeCursor string) nftState {
+	stack := []nftBlockFrame{{kind: nftBlockTop}}
+	var st nftState
+
 	limit := curLine
 	if limit >= len(lines) {
 		limit = len(lines) - 1
 	}
+	start := 0
+	if limit > 20000 {
+		start = limit - 20000
+	}
 
-	for i := 0; i <= limit; i++ {
+	for i := start; i <= limit; i++ {
 		line := ""
 		if i < len(lines) {
 			line = lines[i]
@@ -75,38 +93,110 @@ func detectNftBlock(lines []string, curLine int, beforeCursor string) nftBlockKi
 			continue
 		}
 
-		openCount := strings.Count(trimmed, "{")
-		closeCount := strings.Count(trimmed, "}")
-
-		for c := 0; c < openCount; c++ {
-			next := inferNftChildBlock(trimmed, stack[len(stack)-1])
-			stack = append(stack, next)
-		}
-		for c := 0; c < closeCount; c++ {
-			if len(stack) > 1 {
-				stack = stack[:len(stack)-1]
+		// Walk character-by-character so multiple '{' / '}' on one line update the stack accurately.
+		segStart := 0
+		for idx := 0; idx < len(trimmed); idx++ {
+			switch trimmed[idx] {
+			case '{':
+				header := strings.TrimSpace(trimmed[segStart:idx])
+				parent := stack[len(stack)-1]
+				next := inferNftChildFrame(header, parent)
+				stack = append(stack, next)
+				if next.kind == nftBlockTable && next.family != "" {
+					st.tableFamily = next.family
+				}
+				if next.kind == nftBlockChain {
+					st.chainType = ""
+					st.chainHook = ""
+				}
+				segStart = idx + 1
+			case '}':
+				bodySeg := strings.TrimSpace(trimmed[segStart:idx])
+				updateNftChainProps(&st, bodySeg, stack[len(stack)-1].kind)
+				if len(stack) > 1 {
+					popped := stack[len(stack)-1]
+					stack = stack[:len(stack)-1]
+					if popped.kind == nftBlockChain {
+						st.chainType = ""
+						st.chainHook = ""
+					}
+				}
+				segStart = idx + 1
 			}
+		}
+		if segStart < len(trimmed) {
+			tail := strings.TrimSpace(trimmed[segStart:])
+			updateNftChainProps(&st, tail, stack[len(stack)-1].kind)
 		}
 	}
 
-	return stack[len(stack)-1]
+	top := stack[len(stack)-1]
+	st.block = top.kind
+	if top.family != "" {
+		st.tableFamily = top.family
+	}
+	return st
 }
 
-func inferNftChildBlock(line string, parent nftBlockKind) nftBlockKind {
-	lower := strings.ToLower(line)
-	switch {
-	case strings.HasPrefix(lower, "table ") || strings.HasPrefix(lower, "add table "):
-		return nftBlockTable
-	case strings.HasPrefix(lower, "chain ") || strings.HasPrefix(lower, "add chain "):
-		return nftBlockChain
-	case strings.HasPrefix(lower, "set ") || strings.HasPrefix(lower, "map ") || strings.HasPrefix(lower, "flowtable "):
-		return nftBlockSet
-	case parent == nftBlockTop:
-		return nftBlockTable
-	case parent == nftBlockTable:
-		return nftBlockChain
+func inferNftChildFrame(header string, parent nftBlockFrame) nftBlockFrame {
+	fields := strings.Fields(strings.ToLower(header))
+	if len(fields) == 0 {
+		switch parent.kind {
+		case nftBlockTop:
+			return nftBlockFrame{kind: nftBlockTable, family: parent.family}
+		case nftBlockTable:
+			return nftBlockFrame{kind: nftBlockChain, family: parent.family}
+		default:
+			return parent
+		}
+	}
+	for idx, f := range fields {
+		switch f {
+		case "table":
+			fam := ""
+			if idx+1 < len(fields) {
+				fam = normalizeNftFamily(fields[idx+1])
+			}
+			return nftBlockFrame{kind: nftBlockTable, family: fam}
+		case "chain":
+			return nftBlockFrame{kind: nftBlockChain, family: parent.family}
+		case "set", "map", "flowtable":
+			return nftBlockFrame{kind: nftBlockSet, family: parent.family}
+		}
+	}
+	if parent.kind == nftBlockTop {
+		return nftBlockFrame{kind: nftBlockTable, family: parent.family}
+	}
+	if parent.kind == nftBlockTable {
+		return nftBlockFrame{kind: nftBlockChain, family: parent.family}
+	}
+	return parent
+}
+
+func normalizeNftFamily(tok string) string {
+	switch tok {
+	case "inet", "ip", "ip6", "arp", "bridge", "netdev":
+		return tok
 	default:
-		return parent
+		return ""
+	}
+}
+
+func updateNftChainProps(st *nftState, seg string, block nftBlockKind) {
+	if block != nftBlockChain || seg == "" {
+		return
+	}
+	fields := strings.Fields(strings.ToLower(seg))
+	for i := 0; i+1 < len(fields); i++ {
+		switch fields[i] {
+		case "type":
+			switch fields[i+1] {
+			case "filter", "nat", "route":
+				st.chainType = fields[i+1]
+			}
+		case "hook":
+			st.chainHook = strings.TrimSuffix(fields[i+1], ";")
+		}
 	}
 }
 
@@ -129,28 +219,39 @@ func tokenizeNftLine(s string) []string {
 	return strings.Fields(strings.ToLower(s))
 }
 
-func matchNftSubExpression(tokens []string, block nftBlockKind) []Item {
+func matchNftSubExpression(tokens []string, st nftState, rawBefore string) []Item {
+	// Support comma-separated ct state lists like "ct state established,".
+	if strings.HasSuffix(strings.TrimSpace(rawBefore), ",") && len(tokens) >= 2 {
+		lowerRaw := strings.ToLower(rawBefore)
+		if strings.Contains(lowerRaw, "ct state") {
+			return nftCtStateValues
+		}
+	}
+
 	n := len(tokens)
 	if n == 0 {
 		return nil
 	}
 	last := tokens[n-1]
 
-	if block == nftBlockTop && last == "table" {
+	if st.block == nftBlockTop && (last == "table" || last == "chain" || last == "set" || last == "map") {
 		return nftFamilyItems
 	}
 
-	if block == nftBlockChain {
+	if st.block == nftBlockChain {
 		if n >= 2 && tokens[n-2] == "ct" && last == "state" {
 			return nftCtStateValues
 		}
+		if n >= 2 && tokens[n-2] == "reject" && last == "with" {
+			return nftRejectWithValues
+		}
 		switch last {
 		case "type":
-			return nftChainTypeItems
+			return compatibleNftChainTypes(st.tableFamily)
 		case "hook":
-			return nftChainHookItems
+			return compatibleNftHooks(st.tableFamily, st.chainType)
 		case "priority":
-			return nftChainPriorityItems
+			return compatibleNftPriorities(st.chainType, st.chainHook)
 		case "policy":
 			return nftPolicyItems
 		case "ip":
@@ -171,14 +272,103 @@ func matchNftSubExpression(tokens []string, block nftBlockKind) []Item {
 			return nftLimitFields
 		case "reject":
 			return nftRejectFields
+		case "log":
+			return nftLogFields
+		case "quota":
+			return nftQuotaFields
 		}
 	}
 
-	if block == nftBlockSet && last == "type" {
-		return nftSetTypeValues
+	if st.block == nftBlockSet {
+		switch last {
+		case "type":
+			return nftSetTypeValues
+		case "flags":
+			return nftSetFlagValues
+		}
 	}
 
 	return nil
+}
+
+func compatibleNftChainTypes(family string) []Item {
+	switch family {
+	case "arp", "bridge", "netdev":
+		return []Item{nftChainTypeItems[0]} // filter only
+	default:
+		return nftChainTypeItems
+	}
+}
+
+func compatibleNftHooks(family, chainType string) []Item {
+	allowed := map[string]bool{}
+	switch family {
+	case "netdev":
+		allowed["ingress"] = true
+		allowed["egress"] = true
+	case "arp":
+		allowed["input"] = true
+		allowed["output"] = true
+	default:
+		if chainType == "nat" {
+			allowed["prerouting"] = true
+			allowed["input"] = true
+			allowed["output"] = true
+			allowed["postrouting"] = true
+		} else if chainType == "route" {
+			allowed["output"] = true
+		} else {
+			allowed["input"] = true
+			allowed["forward"] = true
+			allowed["output"] = true
+			allowed["prerouting"] = true
+			allowed["postrouting"] = true
+			if family == "" || family == "inet" || family == "bridge" {
+				allowed["ingress"] = true
+			}
+		}
+	}
+	out := make([]Item, 0, len(nftChainHookItems))
+	for _, it := range nftChainHookItems {
+		if allowed[it.Label] {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+func compatibleNftPriorities(chainType, hook string) []Item {
+	if chainType == "nat" {
+		if hook == "prerouting" {
+			dst := nftChainPriorityItems[3]
+			dst.Priority = 98
+			return []Item{dst, nftChainPriorityItems[0], nftChainPriorityItems[6]}
+		}
+		if hook == "postrouting" {
+			src := nftChainPriorityItems[5]
+			src.Priority = 98
+			return []Item{src, nftChainPriorityItems[0], nftChainPriorityItems[6]}
+		}
+	}
+	return nftChainPriorityItems
+}
+
+func filterNftChainItems(st nftState) []Item {
+	out := make([]Item, 0, len(nftChainPropItems)+len(nftChainRuleItems))
+	out = append(out, nftChainPropItems...)
+	for _, it := range nftChainRuleItems {
+		if st.tableFamily == "ip" && (it.Label == "ip6" || it.Label == "icmpv6") {
+			continue
+		}
+		if st.tableFamily == "ip6" && (it.Label == "ip" || it.Label == "icmp") {
+			continue
+		}
+		if st.chainType == "filter" && (it.Label == "dnat to" || it.Label == "snat to" || it.Label == "masquerade") {
+			continue
+		}
+		out = append(out, it)
+	}
+	return out
 }
 
 var nftTopLevelItems = []Item{
@@ -352,4 +542,29 @@ var nftSetTypeValues = []Item{
 	{Label: "inet_service", Detail: "TCP/UDP port", Documentation: "16-bit transport port number.", Kind: KindType, Priority: 85},
 	{Label: "ether_addr", Detail: "MAC address", Documentation: "48-bit Ethernet address.", Kind: KindType, Priority: 75},
 	{Label: "ifname", Detail: "Interface name", Documentation: "Network interface name string.", Kind: KindType, Priority: 70},
+}
+
+var nftSetFlagValues = []Item{
+	{Label: "interval", Detail: "CIDR/range intervals", Documentation: "Allows IP prefixes and port ranges in the set.", Kind: KindValue, Priority: 95},
+	{Label: "timeout", Detail: "Element expiration", Documentation: "Enables per-element timeouts for dynamic sets.", Kind: KindValue, Priority: 85},
+	{Label: "dynamic", Detail: "Runtime rule updates", Documentation: "Allows adding elements from packet path rules.", Kind: KindValue, Priority: 80},
+	{Label: "constant", Detail: "Immutable set", Documentation: "Marks set contents as immutable after load.", Kind: KindValue, Priority: 70},
+}
+
+var nftRejectWithValues = []Item{
+	{Label: "icmpx type port-unreachable", Detail: "Dual-stack port unreachable", Documentation: "Sends ICMP/ICMPv6 port-unreachable response.", Kind: KindVerdict, Priority: 95},
+	{Label: "tcp reset", Detail: "TCP RST", Documentation: "Sends a TCP reset packet to close the connection immediately.", Kind: KindVerdict, Priority: 90},
+	{Label: "icmp type host-prohibited", Detail: "IPv4 host prohibited", Documentation: "Sends ICMPv4 host-prohibited response.", Kind: KindVerdict, Priority: 75},
+	{Label: "icmpv6 type admin-prohibited", Detail: "IPv6 admin prohibited", Documentation: "Sends ICMPv6 admin-prohibited response.", Kind: KindVerdict, Priority: 75},
+}
+
+var nftLogFields = []Item{
+	{Label: "prefix", InsertText: "prefix \"\"", Detail: "Syslog prefix string", Documentation: "Prepends a custom prefix to logged packet entries.", Kind: KindProperty, Priority: 95},
+	{Label: "level", InsertText: "level ", Detail: "Syslog severity level", Documentation: "Sets syslog level (emerg, alert, crit, err, warn, notice, info, debug).", Kind: KindProperty, Priority: 85},
+	{Label: "flags all", Detail: "Log extra packet fields", Documentation: "Includes TCP sequence/options and UID in log output.", Kind: KindProperty, Priority: 75},
+}
+
+var nftQuotaFields = []Item{
+	{Label: "over", InsertText: "over ", Detail: "Match when quota exceeded", Documentation: "Matches once byte/packet quota has been exceeded.", Kind: KindProperty, Priority: 90},
+	{Label: "until", InsertText: "until ", Detail: "Match until quota reached", Documentation: "Matches until byte/packet quota is reached.", Kind: KindProperty, Priority: 85},
 }

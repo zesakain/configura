@@ -69,6 +69,12 @@ directives:
     description: Appends a rule specification to the end of the selected chain.
     example: "-A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT"
     reference: iptables(8)
+  - name: --dport
+    contexts: ["filter", "nat", "mangle"]
+    arg_type: port_or_range
+    description: Matches destination TCP/UDP port or port range (requires -p tcp or -p udp).
+    example: "-A INPUT -p tcp --dport 22 -j ACCEPT"
+    reference: iptables-extensions(8)
 snippets:
   - id: iptables-basic-filter
     label: Basic Stateful Filter Table

@@ -19,18 +19,36 @@ func NewKnowledgeProvider(id string) *KnowledgeProvider {
 // ID returns the provider identifier.
 func (p *KnowledgeProvider) ID() string { return p.id }
 
-// Complete returns context- and version-filtered directives and snippets from the declarative knowledge catalog.
+// Complete returns context-, parameter-, and version-filtered directives, values, and snippets.
 func (p *KnowledgeProvider) Complete(ctx Context) Result {
 	sk, ok := intelligence.DefaultCatalog.Get(p.id)
 	if !ok {
 		return Result{ProviderID: p.id}
 	}
-	activeCtx := detectKnowledgeContext(ctx.Lines, ctx.LineNumber)
+	sc := AnalyzeContext(ctx)
+	if sc.InComment {
+		return Result{ProviderID: p.id}
+	}
+
+	activeCtx := sc.CurrentSection
+	if activeCtx == "" {
+		activeCtx = detectKnowledgeContext(ctx.Lines, ctx.LineNumber)
+	}
+	targetVer := sc.TargetVersion
+
+	// Parameter / value position: suggest accepted values & defaults for CurrentParam.
+	if (sc.ExpectedRole == RoleValue || (sc.ExpectedRole == RoleParameter && len(sc.PrevTokens) == 1)) && sc.CurrentParam != "" {
+		if d, found := lookupDirectiveInContext(sk, activeCtx, sc.CurrentParam); found {
+			if valItems := itemsForDirectiveValues(d, sc.AssignmentOp); len(valItems) > 0 {
+				return Result{Items: valItems, ProviderID: p.id}
+			}
+		}
+	}
+
 	directives := sk.DirectivesForContext(activeCtx)
 	if len(directives) == 0 {
 		directives = sk.Directives
 	}
-	targetVer := intelligence.DefaultCatalog.TargetVersion(p.id)
 
 	items := make([]Item, 0, len(directives)+len(sk.Snippets))
 	for _, d := range directives {
@@ -53,9 +71,13 @@ func (p *KnowledgeProvider) Complete(ctx Context) Result {
 		if dep {
 			prio = 40
 		}
+		insert := d.Name + " "
+		if strings.HasSuffix(d.Name, ":") {
+			insert = d.Name + " "
+		}
 		items = append(items, Item{
 			Label:         d.Name,
-			InsertText:    d.Name + " ",
+			InsertText:    insert,
 			Detail:        d.ArgType,
 			Documentation: doc,
 			Kind:          KindDirective,
@@ -77,6 +99,55 @@ func (p *KnowledgeProvider) Complete(ctx Context) Result {
 		})
 	}
 	return Result{Items: items, ProviderID: p.id}
+}
+
+func lookupDirectiveInContext(sk *intelligence.SoftwareKnowledge, activeCtx, param string) (intelligence.DirectiveSpec, bool) {
+	pLower := strings.ToLower(strings.TrimSpace(param))
+	if pLower == "" {
+		return intelligence.DirectiveSpec{}, false
+	}
+	for _, d := range sk.DirectivesForContext(activeCtx) {
+		if strings.ToLower(strings.TrimSuffix(d.Name, ":")) == strings.TrimSuffix(pLower, ":") {
+			return d, true
+		}
+	}
+	for _, d := range sk.Directives {
+		if strings.ToLower(strings.TrimSuffix(d.Name, ":")) == strings.TrimSuffix(pLower, ":") {
+			return d, true
+		}
+	}
+	return intelligence.DirectiveSpec{}, false
+}
+
+func itemsForDirectiveValues(d intelligence.DirectiveSpec, op string) []Item {
+	var out []Item
+	seen := make(map[string]bool)
+	for i, v := range d.AcceptedValues {
+		if v == "" || seen[v] {
+			continue
+		}
+		seen[v] = true
+		out = append(out, Item{
+			Label:         v,
+			InsertText:    v,
+			Detail:        d.Name + " value (" + d.ArgType + ")",
+			Documentation: d.Description,
+			Kind:          KindValue,
+			Priority:      95 - i,
+		})
+	}
+	if d.DefaultValue != "" && !seen[d.DefaultValue] && !strings.ContainsAny(d.DefaultValue, " \t") {
+		out = append(out, Item{
+			Label:         d.DefaultValue,
+			InsertText:    d.DefaultValue,
+			Detail:        "default for " + d.Name,
+			Documentation: d.Description,
+			Kind:          KindValue,
+			Priority:      75,
+		})
+	}
+	_ = op
+	return out
 }
 
 // detectKnowledgeContext infers the active INI section, colon-section, or brace block above lineIdx.

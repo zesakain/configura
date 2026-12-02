@@ -23,8 +23,18 @@ func (p *WireGuardProvider) ID() string {
 	return "wireguard"
 }
 
-// Complete suggests WireGuard section headers or fields valid in the active section.
+// Complete suggests WireGuard section headers, fields, or parameter values valid in the active section.
 func (p *WireGuardProvider) Complete(ctx Context) Result {
+	sc := AnalyzeContext(ctx)
+	if sc.InComment {
+		return Result{ProviderID: p.ID()}
+	}
+	if sc.ExpectedRole == RoleValue && sc.CurrentParam != "" {
+		if vals := wgValueSuggestions(sc.CurrentParam); len(vals) > 0 {
+			return Result{Items: vals, ProviderID: p.ID()}
+		}
+	}
+
 	sec := detectWGSection(ctx.Lines, ctx.LineNumber)
 	var items []Item
 
@@ -38,6 +48,41 @@ func (p *WireGuardProvider) Complete(ctx Context) Result {
 	}
 
 	return Result{Items: items, ProviderID: p.ID()}
+}
+
+func wgValueSuggestions(param string) []Item {
+	switch strings.ToLower(param) {
+	case "table":
+		return []Item{
+			{Label: "auto", Detail: "Automatic routing table (default)", Kind: KindValue, Priority: 95},
+			{Label: "off", Detail: "Disable automatic route creation", Kind: KindValue, Priority: 85},
+		}
+	case "saveconfig":
+		return []Item{
+			{Label: "false", Detail: "Do not overwrite config on shutdown", Kind: KindValue, Priority: 95},
+			{Label: "true", Detail: "Persist runtime peer changes on shutdown", Kind: KindValue, Priority: 85},
+		}
+	case "listenport":
+		return []Item{
+			{Label: "51820", Detail: "Default WireGuard UDP port", Kind: KindValue, Priority: 95},
+		}
+	case "mtu":
+		return []Item{
+			{Label: "1420", Detail: "Standard IPv4 WireGuard MTU", Kind: KindValue, Priority: 95},
+			{Label: "1280", Detail: "Minimum IPv6-safe MTU", Kind: KindValue, Priority: 85},
+		}
+	case "allowedips":
+		return []Item{
+			{Label: "0.0.0.0/0, ::/0", Detail: "Full-tunnel IPv4 + IPv6", Kind: KindValue, Priority: 95},
+			{Label: "10.0.0.0/24", Detail: "Private subnet split-tunnel", Kind: KindValue, Priority: 85},
+		}
+	case "persistentkeepalive":
+		return []Item{
+			{Label: "25", Detail: "Recommended NAT keepalive (25s)", Kind: KindValue, Priority: 95},
+			{Label: "0", Detail: "Disabled", Kind: KindValue, Priority: 70},
+		}
+	}
+	return nil
 }
 
 func detectWGSection(lines []string, curLine int) wgSection {
