@@ -8,6 +8,7 @@ import (
 
 	"github.com/micro-editor/micro/v2/internal/buffer"
 	"github.com/micro-editor/micro/v2/internal/config"
+	"github.com/micro-editor/micro/v2/internal/configura/docs"
 	"github.com/micro-editor/micro/v2/internal/configura/explorer"
 	"github.com/micro-editor/micro/v2/internal/configura/layout"
 	"github.com/micro-editor/micro/v2/internal/configura/theme"
@@ -118,7 +119,7 @@ func (s *IDEShellState) drawTopBar(r layout.Region, th *theme.Theme, gl theme.Gl
 	}
 
 	left := fmt.Sprintf(" CONFIGURA %s PROJECT: %s", gl.Brand, proj)
-	right := fmt.Sprintf("[%s] [%s] [F6:Prof F8:Tree F9:Intel F12:Panel] ", prof, th.ID)
+	right := fmt.Sprintf("[%s] [%s] [F6:Prof F8:Tree F9:Intel F11:Docs F12:Panel] ", prof, th.ID)
 
 	drawClippedText(r.X, r.Y, r.W, left, headerSt)
 	if r.W > len(left)+len(right)+2 {
@@ -327,17 +328,44 @@ func (s *IDEShellState) drawIntelligence(r layout.Region, th *theme.Theme, gl th
 				drawClippedText(ix+1, bodyY+row, iw-2, line, th.StyleCyan())
 			}
 		}
-	case 1: // Documentation preview for top completion / word under cursor
-		ctx, res := curBuf.CompleteAtCursor()
-		drawClippedText(ix+1, bodyY, iw-2, "Context: "+curBuf.ProfileDisplay(), th.StylePurple())
-		if len(res.Items) > 0 {
-			it := res.Items[0]
-			drawClippedText(ix+1, bodyY+1, iw-2, it.Label+" ("+string(it.Kind)+")", th.StyleCyan())
-			if bodyH >= 3 && it.Documentation != "" {
-				drawClippedText(ix+1, bodyY+2, iw-2, it.Documentation, panelSt)
+	case 1: // System Documentation (/usr/share/doc & profile docs)
+		if !DocsExplorer.initialized {
+			DocsExplorer.initialized = true
+			DocsExplorer.StartRefresh()
+		}
+		q := ""
+		if p := curBuf.ActiveProfile(); p != nil {
+			q = docs.PackageQueryForProfile(p.ID)
+		}
+		pkgs := DocsExplorer.catalog.Search(q, docs.CatAll)
+		pkgCount, docCount, scanning := DocsExplorer.catalog.Stats()
+		row := 0
+		if scanning {
+			drawClippedText(ix+1, bodyY, iw-2, "Scanning /usr/share/doc...", th.StyleCyan())
+			row++
+		} else {
+			drawClippedText(ix+1, bodyY, iw-2, fmt.Sprintf("/usr/share/doc (%d pkgs)", pkgCount), th.StylePurple())
+			row++
+		}
+		if q != "" && row < bodyH {
+			drawClippedText(ix+1, bodyY+row, iw-2, "Filter: "+q, th.StyleCyan())
+			row++
+		}
+		if len(pkgs) == 0 && !scanning && docCount == 0 && row < bodyH {
+			drawClippedText(ix+1, bodyY+row, iw-2, "No local docs found", th.StyleMuted())
+			row++
+		}
+		for i := 0; i < len(pkgs) && row < bodyH; i++ {
+			p := pkgs[i]
+			ex := ""
+			if len(p.Examples) > 0 {
+				ex = fmt.Sprintf(" [%dex]", len(p.Examples))
 			}
-		} else if ctx.Prefix != "" {
-			drawClippedText(ix+1, bodyY+1, iw-2, "Token: "+ctx.Prefix, panelSt)
+			drawClippedText(ix+1, bodyY+row, iw-2, fmt.Sprintf("%s %s (%d)%s", gl.FolderClose, p.Name, len(p.Entries), ex), panelSt)
+			row++
+		}
+		if row < bodyH {
+			drawClippedText(ix+1, bodyY+bodyH-1, iw-2, "F11 or :docs to browse", th.StyleCyan())
 		}
 	case 2: // Profile info
 		p := curBuf.ActiveProfile()
@@ -462,6 +490,17 @@ func (s *IDEShellState) HandleEvent(event tcell.Event) bool {
 		}
 		if s.Layout.Intelligence.Contains(mx, my) {
 			s.Config.Focus = layout.PanelIntelligence
+			if my == s.Layout.Intelligence.Y+1 {
+				relX := mx - (s.Layout.Intelligence.X + 2)
+				switch {
+				case relX >= 0 && relX < 6:
+					s.IntelTab = 0
+				case relX >= 7 && relX < 13:
+					s.IntelTab = 1
+				case relX >= 14 && relX < 20:
+					s.IntelTab = 2
+				}
+			}
 			return true
 		}
 		if s.Layout.Bottom.Contains(mx, my) {
@@ -504,6 +543,11 @@ func (s *IDEShellState) handleSidebarKey(ke *tcell.EventKey, tab *int, count int
 		return true
 	case tcell.KeyRight:
 		*tab = (*tab + 1) % count
+		return true
+	case tcell.KeyEnter:
+		if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 && Tabs != nil && len(Tabs.List) > 0 {
+			DocsExplorer.Open(MainTab().CurPane(), "")
+		}
 		return true
 	}
 	return true
