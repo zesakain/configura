@@ -140,7 +140,7 @@ func (s *IDEShellState) drawTopBar(r layout.Region, th *theme.Theme, gl theme.Gl
 	}
 
 	left := fmt.Sprintf(" CONFIGURA %s PROJECT: %s", gl.Brand, proj)
-	right := fmt.Sprintf("[%s] [%s] [F6/M-r:Prof F8/M-t:Tree F9/M-i:Intel F11/M-d:Docs] ", prof, th.ID)
+	right := fmt.Sprintf("[%s] [%s] [C-\\:Tree C-]:Intel C-^:Tab C-/:Comp] ", prof, th.ID)
 
 	drawClippedText(r.X, r.Y, r.W, left, headerSt)
 	if r.W > len(left)+len(right)+2 {
@@ -648,6 +648,12 @@ func (s *IDEShellState) handleGlobalPanelShortcut(ke *tcell.EventKey) bool {
 		curPane = MainTab().CurPane()
 	}
 	switch ke.Key() {
+	case tcell.KeyCtrlBackslash:
+		return s.focusExplorer()
+	case tcell.KeyCtrlRightSq:
+		return s.focusIntelligence()
+	case tcell.KeyCtrlCarat:
+		return s.setIntelligenceTab(s.IntelTab + 1)
 	case tcell.KeyF8:
 		if curPane != nil {
 			return curPane.ToggleExplorer()
@@ -1016,21 +1022,49 @@ func (h *BufPane) ToggleExplorer() bool {
 	return true
 }
 
-// FocusExplorer opens the Project Explorer if hidden and toggles focus with the editor.
-func (h *BufPane) FocusExplorer() bool {
-	if !IDEShell.Config.ShowExplorer {
-		IDEShell.Config.ShowExplorer = true
-		IDEShell.Config.Focus = layout.PanelExplorer
-	} else if IDEShell.Config.Focus == layout.PanelExplorer {
-		IDEShell.Config.Focus = layout.PanelEditor
+func (s *IDEShellState) focusExplorer() bool {
+	if !s.Config.ShowExplorer {
+		s.Config.ShowExplorer = true
+		s.Config.Focus = layout.PanelExplorer
+	} else if s.Config.Focus == layout.PanelExplorer {
+		s.Config.Focus = layout.PanelEditor
 	} else {
-		IDEShell.Config.Focus = layout.PanelExplorer
+		s.Config.Focus = layout.PanelExplorer
 	}
 	if Tabs != nil {
 		Tabs.Resize()
 	}
 	return true
 }
+
+func (s *IDEShellState) focusIntelligence() bool {
+	if !s.Config.ShowIntelligence {
+		s.Config.ShowIntelligence = true
+		s.Config.Focus = layout.PanelIntelligence
+	} else if s.Config.Focus == layout.PanelIntelligence {
+		s.Config.Focus = layout.PanelEditor
+	} else {
+		s.Config.Focus = layout.PanelIntelligence
+	}
+	if Tabs != nil {
+		Tabs.Resize()
+	}
+	return true
+}
+
+func (s *IDEShellState) setIntelligenceTab(tab int) bool {
+	if !s.Config.ShowIntelligence {
+		s.Config.ShowIntelligence = true
+		if Tabs != nil {
+			Tabs.Resize()
+		}
+	}
+	s.IntelTab = ((tab % 3) + 3) % 3
+	return true
+}
+
+// FocusExplorer opens the Project Explorer if hidden and toggles focus with the editor.
+func (h *BufPane) FocusExplorer() bool { return IDEShell.focusExplorer() }
 
 // ToggleIntelligence toggles the right Intelligence Sidebar.
 func (h *BufPane) ToggleIntelligence() bool {
@@ -1045,31 +1079,9 @@ func (h *BufPane) ToggleIntelligence() bool {
 }
 
 // FocusIntelligence opens the Intelligence Sidebar if hidden and toggles focus with the editor.
-func (h *BufPane) FocusIntelligence() bool {
-	if !IDEShell.Config.ShowIntelligence {
-		IDEShell.Config.ShowIntelligence = true
-		IDEShell.Config.Focus = layout.PanelIntelligence
-	} else if IDEShell.Config.Focus == layout.PanelIntelligence {
-		IDEShell.Config.Focus = layout.PanelEditor
-	} else {
-		IDEShell.Config.Focus = layout.PanelIntelligence
-	}
-	if Tabs != nil {
-		Tabs.Resize()
-	}
-	return true
-}
+func (h *BufPane) FocusIntelligence() bool { return IDEShell.focusIntelligence() }
 
-func (h *BufPane) setIntelligenceTab(tab int) bool {
-	if !IDEShell.Config.ShowIntelligence {
-		IDEShell.Config.ShowIntelligence = true
-		if Tabs != nil {
-			Tabs.Resize()
-		}
-	}
-	IDEShell.IntelTab = ((tab % 3) + 3) % 3
-	return true
-}
+func (h *BufPane) setIntelligenceTab(tab int) bool { return IDEShell.setIntelligenceTab(tab) }
 
 // NextIntelligenceTab cycles the Intelligence Sidebar tab forward (COMP -> DOCS -> PROF).
 func (h *BufPane) NextIntelligenceTab() bool {

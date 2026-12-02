@@ -110,4 +110,14 @@ func TestIntelligenceTabShortcuts(t *testing.T) {
 	assert.Equal(t, 1, IDEShell.IntelTab)
 	assert.True(t, IDEShell.HandleEvent(tcell.NewEventKey(tcell.KeyEsc, 0, tcell.ModNone, "")))
 	assert.Equal(t, layout.PanelEditor, IDEShell.Config.Focus)
+
+	// Ctrl-\, Ctrl-], Ctrl-^ work globally across sidebars without Alt/F-keys
+	IDEShell.Config.Focus = layout.PanelExplorer
+	assert.True(t, IDEShell.HandleEvent(tcell.NewEventKey(tcell.KeyCtrlRightSq, 0, tcell.ModNone, "")))
+	assert.Equal(t, layout.PanelIntelligence, IDEShell.Config.Focus)
+	prevTab := IDEShell.IntelTab
+	assert.True(t, IDEShell.HandleEvent(tcell.NewEventKey(tcell.KeyCtrlCarat, 0, tcell.ModNone, "")))
+	assert.Equal(t, (prevTab+1)%3, IDEShell.IntelTab)
+	assert.True(t, IDEShell.HandleEvent(tcell.NewEventKey(tcell.KeyCtrlBackslash, 0, tcell.ModNone, "")))
+	assert.Equal(t, layout.PanelExplorer, IDEShell.Config.Focus)
 }
