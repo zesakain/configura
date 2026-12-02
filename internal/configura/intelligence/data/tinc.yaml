@@ -1,0 +1,73 @@
+id: tinc
+name: Tinc VPN
+category: vpn
+versions:
+  - "1.0"
+  - "1.1"
+provenance:
+  source: Official Tinc Manual & tinc.conf(5)
+  url: https://www.tinc-vpn.org/documentation/
+  retrieved_date: "2026-12-02"
+  target_version: "1.0+"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: partial
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: partial
+validator:
+  executable: tincd
+  check_args: ["--version"]
+  version_args: ["--version"]
+  uses_temp: false
+common_paths:
+  - /etc/tinc/*/tinc.conf
+  - /etc/tinc/*/hosts/*
+directives:
+  - name: Name
+    contexts: ["global"]
+    arg_type: identifier
+    required: true
+    description: Unique node name matching a file inside the hosts/ subdirectory.
+    example: "Name = node_alpha"
+    related: ["Interface", "ConnectTo"]
+    reference: tinc.conf(5)#Name
+  - name: Interface
+    contexts: ["global"]
+    arg_type: interface_name
+    description: Virtual TUN/TAP network interface name created by tincd.
+    example: "Interface = tun0"
+    reference: tinc.conf(5)#Interface
+  - name: ConnectTo
+    contexts: ["global"]
+    arg_type: node_name
+    description: Remote peer node name (must exist in hosts/) to initiate an outgoing meta-connection to.
+    example: "ConnectTo = hub_node"
+    reference: tinc.conf(5)#ConnectTo
+  - name: Mode
+    contexts: ["global"]
+    arg_type: enum
+    default: "router"
+    accepted_values: ["router", "switch", "hub"]
+    description: Operating mode of the Tinc VPN (Layer 3 router vs Layer 2 switch/hub).
+    example: "Mode = router"
+    reference: tinc.conf(5)#Mode
+  - name: Subnet
+    contexts: ["host"]
+    arg_type: cidr
+    description: IPv4/IPv6 subnet routed to this host (declared inside hosts/<name>).
+    example: "Subnet = 10.20.1.0/24"
+    reference: tinc.conf(5)#Subnet
+snippets:
+  - id: tinc-node-conf
+    label: Tinc Node tinc.conf
+    trigger: tinc-conf
+    description: Standard Tinc router-mode tinc.conf
+    body: |
+      Name = node_alpha
+      Interface = tun0
+      Mode = router
+      ConnectTo = hub_node

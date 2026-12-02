@@ -1,0 +1,76 @@
+id: headscale
+name: Headscale / Tailscale Control Plane
+category: vpn
+versions:
+  - "0.22"
+  - "0.23"
+provenance:
+  source: Official Headscale & Tailscale Policy Documentation
+  url: https://headscale.net/stable/ref/configuration-options/
+  retrieved_date: "2026-12-02"
+  target_version: "0.23+"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: headscale
+  check_args: ["configtest", "-c", "{file}"]
+  version_args: ["version"]
+  uses_temp: true
+common_paths:
+  - /etc/headscale/config.yaml
+  - /etc/headscale/acl.hujson
+directives:
+  - name: server_url
+    contexts: ["global"]
+    arg_type: url
+    required: true
+    description: Public URL clients use to reach the Headscale control plane.
+    example: "server_url: https://hs.example.com"
+    reference: ref/configuration-options/#server_url
+  - name: listen_addr
+    contexts: ["global"]
+    arg_type: host:port
+    default: "127.0.0.1:8080"
+    description: HTTP/gRPC listen address for Headscale control API.
+    example: "listen_addr: 0.0.0.0:8080"
+    reference: ref/configuration-options/#listen_addr
+  - name: prefixes
+    contexts: ["global"]
+    arg_type: map
+    description: IPv4 and IPv6 CGNAT/ULA prefixes allocated to tailnet nodes.
+    example: "prefixes:\n  v4: 100.64.0.0/10\n  v6: fd7a:115c:a1e0::/48"
+    reference: ref/configuration-options/#prefixes
+  - name: derp
+    contexts: ["global"]
+    arg_type: map
+    description: DERP relay server configuration for NAT traversal when direct WireGuard UDP fails.
+    example: "derp:\n  server:\n    enabled: false"
+    reference: ref/configuration-options/#derp
+  - name: grants
+    contexts: ["hujson_policy"]
+    arg_type: list
+    description: Modern Tailscale ACL grants defining network and application-layer permissions in policy.hujson.
+    example: '"grants": [{"src": ["group:dev"], "dst": ["tag:prod"], "ip": ["443"]}]'
+    reference: tailscale.com/kb/1395/tailnet-policy-file
+snippets:
+  - id: headscale-config-base
+    label: Headscale Control Server config.yaml
+    trigger: headscale-base
+    description: Minimal Headscale 0.23+ control-plane configuration
+    body: |
+      server_url: https://hs.example.com
+      listen_addr: 127.0.0.1:8080
+      metrics_listen_addr: 127.0.0.1:9090
+      prefixes:
+        v4: 100.64.0.0/10
+        v6: fd7a:115c:a1e0::/48
+      dns:
+        magic_dns: true
+        base_domain: tailnet.example.com

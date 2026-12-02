@@ -1,0 +1,62 @@
+id: softether
+name: SoftEther VPN
+category: vpn
+versions:
+  - "4.43"
+  - "5.0"
+provenance:
+  source: Official SoftEther VPN Server & vpncmd Manual
+  url: https://www.softether.org/
+  retrieved_date: "2026-12-02"
+  target_version: "4.43+"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: partial
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: partial
+validator:
+  executable: vpncmd
+  check_args: ["--help"]
+  version_args: ["--help"]
+  uses_temp: false
+common_paths:
+  - /usr/local/vpnserver/vpn_server.config
+directives:
+  - name: IPsecEnable
+    contexts: ["vpncmd"]
+    arg_type: command
+    description: Enables or disables L2TP/IPsec, Raw L2TP, and EtherIP/L2TPv3 server clone functions.
+    example: "IPsecEnable /L2TP:yes /L2TPRAW:no /ETHERIP:no /PSK:secret /DEFAULTHUB:DEFAULT"
+    common_mistake: "Never enable Raw L2TP (/L2TPRAW:yes) without IPsec encryption."
+    reference: softether-manual#IPsecEnable
+  - name: SstpEnable
+    contexts: ["vpncmd"]
+    arg_type: command
+    description: Enables Microsoft SSTP VPN clone server over HTTPS TCP 443.
+    example: "SstpEnable yes"
+    reference: softether-manual#SstpEnable
+  - name: OpenVpnEnable
+    contexts: ["vpncmd"]
+    arg_type: command
+    description: Enables SoftEther OpenVPN-compatible clone server on specified UDP/TCP ports.
+    example: "OpenVpnEnable yes /PORTS:1194"
+    reference: softether-manual#OpenVpnEnable
+  - name: ServerCertSet
+    contexts: ["vpncmd"]
+    arg_type: command
+    description: Binds an X.509 certificate and private key required for SSL-VPN and SSTP.
+    example: "ServerCertSet /LOADCERT:server.crt /LOADKEY:server.key"
+    reference: softether-manual#ServerCertSet
+snippets:
+  - id: softether-vpncmd-batch
+    label: SoftEther vpncmd Provisioning Script
+    trigger: softether-batch
+    description: Safe SoftEther vpncmd batch script enabling L2TP/IPsec and SSTP
+    body: |
+      IPsecEnable /L2TP:yes /L2TPRAW:no /ETHERIP:no /PSK:ChangeMePSK /DEFAULTHUB:DEFAULT
+      SstpEnable yes
+      OpenVpnEnable yes /PORTS:1194

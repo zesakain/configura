@@ -1,0 +1,95 @@
+id: strongswan
+name: strongSwan (swanctl)
+category: vpn
+versions:
+  - "5.9"
+  - "6.0"
+provenance:
+  source: Official strongSwan swanctl.conf(5) & VICI Documentation
+  url: https://docs.strongswan.org/
+  retrieved_date: "2026-12-02"
+  target_version: "5.9+"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: swanctl
+  check_args: ["--list-conns"]
+  version_args: ["--version"]
+  uses_temp: false
+common_paths:
+  - /etc/swanctl/swanctl.conf
+  - /etc/swanctl/conf.d/*.conf
+directives:
+  - name: connections
+    contexts: ["global"]
+    arg_type: block
+    required: true
+    description: Top-level swanctl block containing named IKE connection profiles.
+    example: "connections { ikev2-vpn { version = 2 } }"
+    related: ["secrets", "pools"]
+    reference: swanctl.conf(5)#connections
+  - name: version
+    contexts: ["connection"]
+    arg_type: enum
+    default: "0"
+    accepted_values: ["0", "1", "2"]
+    description: IKE major version (2 = IKEv2 recommended; 1 = legacy IKEv1).
+    example: "version = 2"
+    common_mistake: "Legacy ipsec.conf/stroke is deprecated and removed by default in strongSwan 6.0+."
+    reference: swanctl.conf(5)#version
+  - name: local_addrs
+    contexts: ["connection"]
+    arg_type: ip_list
+    description: Local IP addresses or subnets to bind for IKE negotiation.
+    example: "local_addrs = 198.51.100.20"
+    related: ["remote_addrs"]
+    reference: swanctl.conf(5)#local_addrs
+  - name: auth
+    contexts: ["local", "remote"]
+    arg_type: enum
+    accepted_values: ["pubkey", "psk", "eap-mschapv2", "eap-tls", "xauth"]
+    description: Authentication method used by the local or remote IKE peer.
+    example: "auth = pubkey"
+    reference: swanctl.conf(5)#auth
+  - name: local_ts
+    contexts: ["child"]
+    arg_type: cidr_list
+    description: Local traffic selector subnets inside a children SA block.
+    example: "local_ts = 192.168.1.0/24"
+    related: ["remote_ts", "start_action"]
+    reference: swanctl.conf(5)#local_ts
+  - name: remote_ts
+    contexts: ["child"]
+    arg_type: cidr_list
+    description: Remote traffic selector subnets inside a children SA block.
+    example: "remote_ts = 10.0.0.0/24"
+    reference: swanctl.conf(5)#remote_ts
+snippets:
+  - id: strongswan-ikev2-psk
+    label: strongSwan IKEv2 PSK Tunnel
+    trigger: swanctl-ikev2
+    description: Modern strongSwan swanctl.conf IKEv2 site-to-site profile
+    body: |
+      connections {
+        site-to-site {
+          version = 2
+          local_addrs = 198.51.100.10
+          remote_addrs = 203.0.113.10
+          local { auth = psk }
+          remote { auth = psk }
+          children {
+            net-net {
+              local_ts = 192.168.1.0/24
+              remote_ts = 10.0.0.0/24
+              start_action = trap
+            }
+          }
+        }
+      }

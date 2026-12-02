@@ -43,7 +43,7 @@ func TestListByCategory(t *testing.T) {
 	groups := DefaultRegistry.ListByCategory()
 	require.Len(t, groups, len(CategoryOrder))
 	assert.Equal(t, CategoryNetworking, groups[0].Category)
-	assert.Len(t, groups[0].Profiles, 8)
+	assert.Len(t, groups[0].Profiles, 18)
 }
 
 func TestSearchProfiles(t *testing.T) {

@@ -1,0 +1,65 @@
+id: zerotier
+name: ZeroTier
+category: vpn
+versions:
+  - "1.12"
+  - "1.14"
+provenance:
+  source: Official ZeroTier Client Configuration Documentation
+  url: https://docs.zerotier.com/client-config/
+  retrieved_date: "2026-12-02"
+  target_version: "1.14"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: partial
+validator:
+  executable: zerotier-cli
+  check_args: ["info"]
+  version_args: ["-v"]
+  uses_temp: false
+common_paths:
+  - /var/lib/zerotier-one/local.conf
+directives:
+  - name: settings
+    contexts: ["global"]
+    arg_type: json_object
+    description: Top-level JSON object configuring ZeroTier node ports, management ACLs, and interfaces.
+    example: '"settings": { "primaryPort": 9993 }'
+    reference: client-config/#settings
+  - name: primaryPort
+    contexts: ["settings"]
+    arg_type: port
+    default: "9993"
+    description: Primary UDP port used by ZeroTier One for peer-to-peer VL1 transport.
+    example: '"primaryPort": 9993'
+    reference: client-config/#primaryport
+  - name: allowManagementFrom
+    contexts: ["settings"]
+    arg_type: cidr_array
+    description: IPv4/IPv6 CIDR list permitted to access the local ZeroTier control HTTP API.
+    example: '"allowManagementFrom": ["127.0.0.1/32"]'
+    reference: client-config/#allowmanagementfrom
+  - name: physical
+    contexts: ["global"]
+    arg_type: json_object
+    description: Physical network path rules (interfacePrefixBlacklist, blacklist) controlling underlay transport.
+    example: '"physical": { "10.0.0.0/8": { "blacklist": true } }'
+    reference: client-config/#physical
+snippets:
+  - id: zerotier-local-conf
+    label: ZeroTier local.conf
+    trigger: zerotier-local
+    description: Standard ZeroTier node local.conf JSON configuration
+    body: |
+      {
+        "settings": {
+          "primaryPort": 9993,
+          "allowManagementFrom": ["127.0.0.1/32"]
+        }
+      }

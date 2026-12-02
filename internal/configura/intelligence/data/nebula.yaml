@@ -1,0 +1,92 @@
+id: nebula
+name: Nebula
+category: vpn
+versions:
+  - "1.8"
+  - "1.9"
+provenance:
+  source: Official Nebula Configuration Reference
+  url: https://nebula.defined.net/docs/config/
+  retrieved_date: "2026-12-02"
+  target_version: "1.9"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: nebula
+  check_args: ["-test", "-config", "{file}"]
+  version_args: ["-version"]
+  uses_temp: true
+common_paths:
+  - /etc/nebula/config.yml
+directives:
+  - name: pki
+    contexts: ["global"]
+    arg_type: map
+    required: true
+    description: Paths to the Nebula CA certificate, host certificate, and host private key.
+    example: "pki:\n  ca: /etc/nebula/ca.crt\n  cert: /etc/nebula/host.crt\n  key: /etc/nebula/host.key"
+    reference: docs/config/pki/
+  - name: static_host_map
+    contexts: ["global"]
+    arg_type: map
+    description: Maps Nebula overlay IPs to physical underlay WAN IP:port endpoints for lighthouses.
+    example: 'static_host_map:\n  "192.168.100.1": ["203.0.113.10:4242"]'
+    reference: docs/config/static-host-map/
+  - name: lighthouse
+    contexts: ["global"]
+    arg_type: map
+    description: Configures whether this node acts as a lighthouse or lists lighthouse overlay IPs.
+    example: "lighthouse:\n  am_lighthouse: false\n  hosts:\n    - 192.168.100.1"
+    reference: docs/config/lighthouse/
+  - name: listen
+    contexts: ["global"]
+    arg_type: map
+    description: Underlay UDP host and port Nebula binds to (default port 4242).
+    example: "listen:\n  host: 0.0.0.0\n  port: 4242"
+    reference: docs/config/listen/
+  - name: firewall
+    contexts: ["global"]
+    arg_type: map
+    description: Default-deny overlay firewall ruleset filtered by Nebula certificate groups and ports.
+    example: "firewall:\n  outbound:\n    - port: any\n      proto: any\n      host: any"
+    reference: docs/config/firewall/
+snippets:
+  - id: nebula-node-config
+    label: Nebula Node config.yml
+    trigger: nebula-node
+    description: Standard Nebula mesh node configuration with lighthouse and firewall
+    body: |
+      pki:
+        ca: /etc/nebula/ca.crt
+        cert: /etc/nebula/host.crt
+        key: /etc/nebula/host.key
+
+      static_host_map:
+        "192.168.100.1": ["203.0.113.10:4242"]
+
+      lighthouse:
+        am_lighthouse: false
+        interval: 60
+        hosts:
+          - "192.168.100.1"
+
+      listen:
+        host: 0.0.0.0
+        port: 4242
+
+      firewall:
+        outbound:
+          - port: any
+            proto: any
+            host: any
+        inbound:
+          - port: any
+            proto: icmp
+            host: any

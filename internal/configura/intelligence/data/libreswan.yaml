@@ -1,0 +1,92 @@
+id: libreswan
+name: Libreswan
+category: vpn
+versions:
+  - "4.14"
+  - "5.0"
+provenance:
+  source: Official Libreswan ipsec.conf(5) & addconn Documentation
+  url: https://libreswan.org/man/ipsec.conf.5.html
+  retrieved_date: "2026-12-02"
+  target_version: "4.x/5.x"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: ipsec
+  check_args: ["addconn", "--config", "{file}", "--checkconfig"]
+  version_args: ["--version"]
+  uses_temp: true
+common_paths:
+  - /etc/ipsec.conf
+  - /etc/ipsec.d/*.conf
+directives:
+  - name: ikev2
+    contexts: ["conn"]
+    arg_type: enum
+    default: "permit"
+    accepted_values: ["insist", "permit", "no"]
+    description: Controls IKEv2 negotiation policy in Libreswan connection blocks.
+    example: "ikev2=insist"
+    reference: ipsec.conf(5)#ikev2
+  - name: authby
+    contexts: ["conn"]
+    arg_type: enum
+    accepted_values: ["secret", "rsasig", "ecdsa", "null"]
+    description: Authentication method between IPsec peers (PSK secret or digital signatures).
+    example: "authby=secret"
+    reference: ipsec.conf(5)#authby
+  - name: left
+    contexts: ["conn"]
+    arg_type: ip_or_keyword
+    required: true
+    description: IP address or %defaultroute of the local IPsec endpoint.
+    example: "left=%defaultroute"
+    related: ["right", "leftsubnet"]
+    reference: ipsec.conf(5)#left
+  - name: right
+    contexts: ["conn"]
+    arg_type: ip_or_keyword
+    required: true
+    description: IP address or %any of the remote IPsec peer.
+    example: "right=%any"
+    related: ["left", "rightsubnet"]
+    reference: ipsec.conf(5)#right
+  - name: auto
+    contexts: ["conn"]
+    arg_type: enum
+    default: "ignore"
+    accepted_values: ["add", "start", "ondemand", "ignore"]
+    description: Startup action for the connection when Pluto starts.
+    example: "auto=start"
+    reference: ipsec.conf(5)#auto
+  - name: dpddelay
+    contexts: ["conn"]
+    arg_type: seconds
+    description: Interval between Dead Peer Detection (DPD) liveness probes.
+    example: "dpddelay=30"
+    related: ["dpdtimeout", "dpdaction"]
+    reference: ipsec.conf(5)#dpddelay
+snippets:
+  - id: libreswan-ikev2-conn
+    label: Libreswan IKEv2 Conn Block
+    trigger: libreswan-ikev2
+    description: Libreswan ipsec.conf IKEv2 connection profile
+    body: |
+      conn my-ikev2-tunnel
+          ikev2=insist
+          authby=secret
+          left=%defaultroute
+          leftsubnet=192.168.1.0/24
+          right=203.0.113.20
+          rightsubnet=10.0.0.0/24
+          auto=add
+          dpddelay=30
+          dpdtimeout=120
+          dpdaction=clear

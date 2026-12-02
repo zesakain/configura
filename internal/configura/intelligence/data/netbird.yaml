@@ -1,0 +1,68 @@
+id: netbird
+name: NetBird
+category: vpn
+versions:
+  - "0.28"
+  - "0.30"
+provenance:
+  source: Official NetBird Documentation
+  url: https://docs.netbird.io/
+  retrieved_date: "2026-12-02"
+  target_version: "0.30+"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: partial
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: partial
+validator:
+  executable: netbird
+  check_args: ["status"]
+  version_args: ["version"]
+  uses_temp: false
+common_paths:
+  - /etc/netbird/config.json
+  - /etc/netbird/management.json
+directives:
+  - name: ManagementURL
+    contexts: ["global"]
+    arg_type: url
+    description: Control-plane Management server URL used by the NetBird client daemon.
+    example: '"ManagementURL": { "Scheme": "https", "Host": "netbird.example.com:443" }'
+    reference: selfhosted/management
+  - name: WgIface
+    contexts: ["global"]
+    arg_type: interface_name
+    default: "wt0"
+    description: WireGuard tunnel interface name created by the NetBird client.
+    example: '"WgIface": "wt0"'
+    reference: client/config
+  - name: Signal
+    contexts: ["global"]
+    arg_type: json_object
+    description: WebRTC/gRPC signaling server configuration used for ICE peer negotiation.
+    example: '"Signal": { "Proto": "https", "URI": "signal.example.com:443" }'
+    reference: selfhosted/signal
+  - name: Stuns
+    contexts: ["global"]
+    arg_type: list
+    description: STUN servers used by NetBird peers to discover public reflexive endpoints.
+    example: '"Stuns": [{"Proto": "udp", "URI": "stun:stun.example.com:3478"}]'
+    reference: selfhosted/coturn
+snippets:
+  - id: netbird-client-json
+    label: NetBird Client config.json
+    trigger: netbird-client
+    description: Minimal NetBird client daemon config.json
+    body: |
+      {
+        "WgIface": "wt0",
+        "WgPort": 51820,
+        "ManagementURL": {
+          "Scheme": "https",
+          "Host": "netbird.example.com:443"
+        }
+      }

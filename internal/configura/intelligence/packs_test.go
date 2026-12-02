@@ -15,6 +15,8 @@ func TestAll15FirstClassPacksLoaded(t *testing.T) {
 		"docker-compose", "networkmanager", "postgresql", "ansible", "terraform",
 		"openldap", "ldif", "postfix", "dovecot", "sieve",
 		"roundcube", "rspamd", "opendkim", "opendmarc", "sogo", "stalwart",
+		"strongswan", "libreswan", "ocserv", "softether", "xl2tpd",
+		"headscale", "zerotier", "nebula", "netbird", "tinc",
 	}
 	for _, id := range expected {
 		sk, ok := DefaultCatalog.Get(id)

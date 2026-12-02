@@ -1,0 +1,84 @@
+id: ocserv
+name: ocserv (OpenConnect Server)
+category: vpn
+versions:
+  - "1.2"
+  - "1.3"
+provenance:
+  source: Official OpenConnect Server (ocserv) Manual
+  url: https://openconnect.gitlab.io/recipes/
+  retrieved_date: "2026-12-02"
+  target_version: "1.2+"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: ocserv
+  check_args: ["-t", "-c", "{file}"]
+  version_args: ["--version"]
+  uses_temp: true
+common_paths:
+  - /etc/ocserv/ocserv.conf
+directives:
+  - name: auth
+    contexts: ["global", "vhost"]
+    arg_type: auth_spec
+    required: true
+    description: Authentication backend (certificate, pam, or plain[passwd=/etc/ocserv/ocpasswd]).
+    example: 'auth = "plain[passwd=/etc/ocserv/ocpasswd]"'
+    reference: ocserv(8)#auth
+  - name: listen-host
+    contexts: ["global"]
+    arg_type: ip_or_host
+    description: Restricts TCP/TLS listening socket to a specific IP or hostname.
+    example: "listen-host = 0.0.0.0"
+    related: ["tcp-port", "udp-port"]
+    reference: ocserv(8)#listen-host
+  - name: tcp-port
+    contexts: ["global"]
+    arg_type: port
+    default: "443"
+    description: TCP port for HTTPS/TLS VPN control and fallback tunnel.
+    example: "tcp-port = 443"
+    related: ["udp-port"]
+    reference: ocserv(8)#tcp-port
+  - name: udp-port
+    contexts: ["global"]
+    arg_type: port
+    default: "443"
+    description: UDP port for DTLS VPN data channel.
+    example: "udp-port = 443"
+    reference: ocserv(8)#udp-port
+  - name: route
+    contexts: ["global", "vhost"]
+    arg_type: cidr
+    description: Subnets pushed to connected AnyConnect/OpenConnect clients for split-tunneling.
+    example: "route = 10.10.0.0/16"
+    related: ["no-route"]
+    reference: ocserv(8)#route
+  - name: no-route
+    contexts: ["global", "vhost"]
+    arg_type: cidr
+    description: Subnets explicitly excluded from the VPN tunnel.
+    example: "no-route = 192.168.1.0/24"
+    reference: ocserv(8)#no-route
+snippets:
+  - id: ocserv-base
+    label: ocserv Base Configuration
+    trigger: ocserv-base
+    description: Standard ocserv.conf with plain passwd auth and TLS/DTLS on port 443
+    body: |
+      auth = "plain[passwd=/etc/ocserv/ocpasswd]"
+      tcp-port = 443
+      udp-port = 443
+      server-cert = /etc/ssl/certs/vpn.crt
+      server-key = /etc/ssl/private/vpn.key
+      ipv4-network = 10.10.10.0/24
+      dns = 1.1.1.1
+      route = 10.10.0.0/16
