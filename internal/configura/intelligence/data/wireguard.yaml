@@ -1,0 +1,108 @@
+id: wireguard
+name: WireGuard (wg-quick)
+category: vpn
+versions:
+  - "1.0.20210914"
+provenance:
+  source: Official WireGuard & wg-quick(8) Manual
+  url: https://www.wireguard.com/
+  retrieved_date: "2026-12-02"
+  target_version: "1.0+"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: wg-quick
+  check_args: ["strip", "{file}"]
+  version_args: ["--version"]
+  uses_temp: true
+common_paths:
+  - /etc/wireguard/wg0.conf
+directives:
+  - name: PrivateKey
+    contexts: ["Interface"]
+    arg_type: base64_key
+    required: true
+    description: Base64-encoded private key for the local WireGuard interface (generated via wg genkey).
+    example: "PrivateKey = <base64_private_key>"
+    common_mistake: Never share or commit the PrivateKey; use PostUp/file permissions 0600.
+    related: ["ListenPort", "Address"]
+    reference: wg(8)#CONFIGURATION
+  - name: Address
+    contexts: ["Interface"]
+    arg_type: cidr_list
+    required: true
+    description: Comma-separated list of IPv4 or IPv6 CIDR addresses assigned to the tunnel interface by wg-quick.
+    example: "Address = 10.0.0.1/24, fd00::1/64"
+    related: ["DNS", "MTU"]
+    reference: wg-quick(8)
+  - name: ListenPort
+    contexts: ["Interface"]
+    arg_type: port
+    default: "51820"
+    description: UDP port on which the local WireGuard interface listens for incoming peer packets.
+    example: "ListenPort = 51820"
+    related: ["PrivateKey"]
+    reference: wg(8)#CONFIGURATION
+  - name: DNS
+    contexts: ["Interface"]
+    arg_type: ip_list
+    description: Comma-separated DNS server IP addresses or search domains configured while the tunnel is active.
+    example: "DNS = 1.1.1.1, 8.8.8.8"
+    related: ["Address"]
+    reference: wg-quick(8)
+  - name: PublicKey
+    contexts: ["Peer"]
+    arg_type: base64_key
+    required: true
+    description: Base64-encoded public key of the remote peer used to authenticate encrypted packets.
+    example: "PublicKey = <base64_public_key>"
+    related: ["AllowedIPs", "Endpoint"]
+    reference: wg(8)#CONFIGURATION
+  - name: AllowedIPs
+    contexts: ["Peer"]
+    arg_type: cidr_list
+    required: true
+    description: Comma-separated CIDR subnets routed to this peer and permitted as source IPs from this peer.
+    example: "AllowedIPs = 0.0.0.0/0, ::/0"
+    common_mistake: Overlapping AllowedIPs across peers on the same interface will conflict.
+    related: ["PublicKey", "Endpoint"]
+    reference: wg(8)#CONFIGURATION
+  - name: Endpoint
+    contexts: ["Peer"]
+    arg_type: host:port
+    description: External IP address or hostname and UDP port of the remote peer.
+    example: "Endpoint = vpn.example.com:51820"
+    related: ["PublicKey", "PersistentKeepalive"]
+    reference: wg(8)#CONFIGURATION
+  - name: PersistentKeepalive
+    contexts: ["Peer"]
+    arg_type: seconds
+    default: "0"
+    description: Interval in seconds to send empty authenticated keepalive packets to preserve NAT mappings.
+    example: "PersistentKeepalive = 25"
+    related: ["Endpoint"]
+    reference: wg(8)#CONFIGURATION
+snippets:
+  - id: wireguard-client
+    label: WireGuard Client Interface & Peer
+    trigger: wg-client
+    description: Standard wg-quick client tunnel configuration
+    security_note: Keep file mode 0600 (root-only) because PrivateKey is stored in plaintext.
+    body: |
+      [Interface]
+      PrivateKey = <CLIENT_PRIVATE_KEY>
+      Address = 10.0.0.2/32
+      DNS = 1.1.1.1
+
+      [Peer]
+      PublicKey = <SERVER_PUBLIC_KEY>
+      Endpoint = vpn.example.com:51820
+      AllowedIPs = 0.0.0.0/0, ::/0
+      PersistentKeepalive = 25

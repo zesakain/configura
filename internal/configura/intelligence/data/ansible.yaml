@@ -1,0 +1,90 @@
+id: ansible
+name: Ansible
+category: automation
+versions:
+  - "2.16"
+  - "2.17"
+provenance:
+  source: Official Ansible Playbook & ansible-lint Documentation
+  url: https://docs.ansible.com/
+  retrieved_date: "2026-12-02"
+  target_version: "core 2.16+"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: ansible-lint
+  check_args: ["{file}"]
+  version_args: ["--version"]
+  uses_temp: true
+common_paths:
+  - playbook.yml
+  - site.yml
+  - roles/
+directives:
+  - name: hosts
+    contexts: ["play"]
+    arg_type: host_pattern
+    required: true
+    description: Target host or inventory group pattern for the Ansible play.
+    example: "hosts: webservers"
+    related: ["tasks", "become"]
+    reference: playbooks_intro.html
+  - name: become
+    contexts: ["play", "task"]
+    arg_type: boolean
+    default: "false"
+    accepted_values: ["true", "false"]
+    description: Enables privilege escalation (sudo/su) for the play or task.
+    example: "become: true"
+    common_mistake: "Specifying become_user without become: true violates ansible-lint partial-become."
+    related: ["become_user"]
+    reference: playbook_guide/playbooks_privilege_escalation.html
+  - name: tasks
+    contexts: ["play"]
+    arg_type: list
+    required: true
+    description: Ordered list of task modules executed against the target hosts.
+    example: "tasks:"
+    related: ["hosts", "handlers"]
+    reference: playbooks_intro.html
+  - name: ansible.builtin.apt
+    contexts: ["task"]
+    arg_type: map
+    description: Manages Debian/Ubuntu packages via APT using Fully Qualified Collection Name (FQCN).
+    example: "ansible.builtin.apt:\n  name: nginx\n  state: present"
+    reference: collections/ansible/builtin/apt_module.html
+  - name: ansible.builtin.service
+    contexts: ["task"]
+    arg_type: map
+    description: Controls system services (started, stopped, restarted, enabled) using FQCN.
+    example: "ansible.builtin.service:\n  name: nginx\n  state: started\n  enabled: true"
+    reference: collections/ansible/builtin/service_module.html
+  - name: ansible.builtin.template
+    contexts: ["task"]
+    arg_type: map
+    description: Renders a Jinja2 template to a target file path on managed nodes.
+    example: "ansible.builtin.template:\n  src: nginx.conf.j2\n  dest: /etc/nginx/nginx.conf\n  mode: '0644'"
+    reference: collections/ansible/builtin/template_module.html
+snippets:
+  - id: ansible-play-base
+    label: Ansible Lint-Compliant Play
+    trigger: ansible-play
+    description: Playbook skeleton using FQCN modules and explicit become
+    body: |
+      ---
+      - name: Configure service node
+        hosts: all
+        become: true
+        tasks:
+          - name: Ensure package is installed
+            ansible.builtin.apt:
+              name: nginx
+              state: present
+              update_cache: true

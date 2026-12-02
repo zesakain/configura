@@ -19,20 +19,39 @@ func NewKnowledgeProvider(id string) *KnowledgeProvider {
 // ID returns the provider identifier.
 func (p *KnowledgeProvider) ID() string { return p.id }
 
-// Complete returns directives and snippets from the declarative knowledge catalog.
+// Complete returns context- and version-filtered directives and snippets from the declarative knowledge catalog.
 func (p *KnowledgeProvider) Complete(ctx Context) Result {
 	sk, ok := intelligence.DefaultCatalog.Get(p.id)
 	if !ok {
 		return Result{ProviderID: p.id}
 	}
-	items := make([]Item, 0, len(sk.Directives)+len(sk.Snippets))
-	for _, d := range sk.Directives {
+	activeCtx := detectKnowledgeContext(ctx.Lines, ctx.LineNumber)
+	directives := sk.DirectivesForContext(activeCtx)
+	if len(directives) == 0 {
+		directives = sk.Directives
+	}
+	targetVer := intelligence.DefaultCatalog.TargetVersion(p.id)
+
+	items := make([]Item, 0, len(directives)+len(sk.Snippets))
+	for _, d := range directives {
+		avail, dep, reason := intelligence.DirectiveAvailability(d, targetVer)
+		if !avail {
+			continue
+		}
 		doc := d.Description
 		if d.DefaultValue != "" {
 			doc += " (default: " + d.DefaultValue + ")"
 		}
-		if d.DeprecatedIn != "" {
-			doc += " [DEPRECATED in " + d.DeprecatedIn + "]"
+		if dep {
+			if reason != "" {
+				doc += " [DEPRECATED: " + reason + "]"
+			} else if d.DeprecatedIn != "" {
+				doc += " [DEPRECATED in " + d.DeprecatedIn + "]"
+			}
+		}
+		prio := 85
+		if dep {
+			prio = 40
 		}
 		items = append(items, Item{
 			Label:         d.Name,
@@ -40,10 +59,13 @@ func (p *KnowledgeProvider) Complete(ctx Context) Result {
 			Detail:        d.ArgType,
 			Documentation: doc,
 			Kind:          KindDirective,
-			Priority:      85,
+			Priority:      prio,
 		})
 	}
 	for _, s := range sk.Snippets {
+		if s.MinVersion != "" && targetVer != "" && intelligence.CompareVersions(targetVer, s.MinVersion) < 0 {
+			continue
+		}
 		items = append(items, Item{
 			Label:         s.Trigger,
 			InsertText:    s.Body,
@@ -55,6 +77,41 @@ func (p *KnowledgeProvider) Complete(ctx Context) Result {
 		})
 	}
 	return Result{Items: items, ProviderID: p.id}
+}
+
+// detectKnowledgeContext infers the active INI section, colon-section, or brace block above lineIdx.
+func detectKnowledgeContext(lines []string, lineIdx int) string {
+	if lineIdx < 0 || len(lines) == 0 {
+		return ""
+	}
+	if lineIdx >= len(lines) {
+		lineIdx = len(lines) - 1
+	}
+	braceDepth := 0
+	for i := lineIdx; i >= 0; i-- {
+		trimmed := strings.TrimSpace(lines[i])
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, ";") || strings.HasPrefix(trimmed, "//") {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "[") && strings.HasSuffix(trimmed, "]") && len(trimmed) > 2 {
+			return strings.TrimSpace(trimmed[1 : len(trimmed)-1])
+		}
+		if strings.HasSuffix(trimmed, ":") && !strings.ContainsAny(trimmed[:len(trimmed)-1], " \t") {
+			return strings.TrimSuffix(trimmed, ":")
+		}
+		if i < lineIdx {
+			braceDepth += strings.Count(trimmed, "}")
+			braceDepth -= strings.Count(trimmed, "{")
+			if braceDepth < 0 && strings.Contains(trimmed, "{") {
+				head := strings.TrimSpace(strings.SplitN(trimmed, "{", 2)[0])
+				fields := strings.Fields(head)
+				if len(fields) > 0 {
+					return fields[0]
+				}
+			}
+		}
+	}
+	return ""
 }
 
 type haproxySection int

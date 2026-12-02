@@ -1,0 +1,103 @@
+id: networkmanager
+name: NetworkManager
+category: networking
+versions:
+  - "1.44"
+  - "1.48"
+provenance:
+  source: Official NetworkManager Reference Manual (NetworkManager.conf(5) & nm-settings-keyfile(5))
+  url: https://networkmanager.dev/docs/
+  retrieved_date: "2026-12-02"
+  target_version: "1.44+"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: partial
+validator:
+  executable: nmcli
+  check_args: ["--version"]
+  version_args: ["--version"]
+  uses_temp: false
+common_paths:
+  - /etc/NetworkManager/NetworkManager.conf
+  - /etc/NetworkManager/system-connections/
+directives:
+  - name: plugins
+    contexts: ["main"]
+    arg_type: csv
+    default: "keyfile"
+    description: Comma-separated list of configuration plugins used to read and write connection profiles.
+    example: "plugins=keyfile"
+    reference: NetworkManager.conf(5)
+  - name: dns
+    contexts: ["main"]
+    arg_type: enum
+    accepted_values: ["default", "dnsmasq", "systemd-resolved", "unbound", "none"]
+    description: Sets the DNS processing mode managed by NetworkManager.
+    example: "dns=systemd-resolved"
+    reference: NetworkManager.conf(5)
+  - name: id
+    contexts: ["connection"]
+    arg_type: string
+    required: true
+    description: Human-readable identifier of the NetworkManager connection profile.
+    example: "id=Wired connection 1"
+    related: ["uuid", "type"]
+    reference: nm-settings-keyfile(5)
+  - name: type
+    contexts: ["connection"]
+    arg_type: enum
+    required: true
+    accepted_values: ["ethernet", "wifi", "bridge", "bond", "vlan", "wireguard"]
+    description: Base link type of the connection profile.
+    example: "type=ethernet"
+    related: ["interface-name"]
+    reference: nm-settings-keyfile(5)
+  - name: interface-name
+    contexts: ["connection"]
+    arg_type: string
+    description: Name of the kernel network interface bound to this profile.
+    example: "interface-name=eth0"
+    reference: nm-settings-keyfile(5)
+  - name: method
+    contexts: ["ipv4", "ipv6"]
+    arg_type: enum
+    required: true
+    accepted_values: ["auto", "manual", "disabled", "link-local", "shared"]
+    description: IP address configuration method for the interface.
+    example: "method=manual"
+    related: ["address1", "dns"]
+    reference: nm-settings-nmcli(5)
+  - name: address1
+    contexts: ["ipv4", "ipv6"]
+    arg_type: cidr_gateway
+    description: Primary static IP/CIDR and optional gateway in keyfile format.
+    example: "address1=192.168.1.50/24,192.168.1.1"
+    common_mistake: Keyfiles in system-connections/ must have 0600 root-only permissions or NetworkManager ignores them.
+    related: ["method", "dns"]
+    reference: nm-settings-keyfile(5)
+snippets:
+  - id: nm-static-ethernet
+    label: NetworkManager Static Ethernet Keyfile
+    trigger: nm-static
+    description: Static IPv4 .nmconnection keyfile profile
+    security_note: Must be owned by root:root with chmod 600.
+    body: |
+      [connection]
+      id=eth0-static
+      type=ethernet
+      interface-name=eth0
+      autoconnect=true
+
+      [ipv4]
+      method=manual
+      address1=192.168.1.50/24,192.168.1.1
+      dns=1.1.1.1;8.8.8.8;
+
+      [ipv6]
+      method=auto

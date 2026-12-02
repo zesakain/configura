@@ -1,0 +1,112 @@
+id: docker-compose
+name: Docker Compose
+category: containers
+versions:
+  - "2.24"
+  - "2.29"
+provenance:
+  source: Official Docker Compose Specification
+  url: https://docs.docker.com/reference/compose-file/
+  retrieved_date: "2026-12-02"
+  target_version: "Compose Spec v2"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: docker
+  check_args: ["compose", "-f", "{file}", "config", "-q"]
+  version_args: ["compose", "version"]
+  uses_temp: true
+common_paths:
+  - compose.yaml
+  - compose.yml
+  - docker-compose.yml
+  - docker-compose.yaml
+directives:
+  - name: version
+    contexts: ["root"]
+    arg_type: string
+    deprecated_in: "2.0"
+    description: Legacy top-level Compose file format version; obsolete in the Compose Specification.
+    common_mistake: Modern Compose Spec files should omit the top-level version key.
+    reference: compose-file/04-version-and-name/
+  - name: services
+    contexts: ["root"]
+    arg_type: map
+    required: true
+    description: Top-level map defining the containerized services in the application stack.
+    example: "services:"
+    related: ["networks", "volumes"]
+    reference: compose-file/05-services/
+  - name: image
+    contexts: ["service"]
+    arg_type: image_ref
+    description: Container image to pull or run for this service.
+    example: "image: nginx:1.27"
+    related: ["build", "ports"]
+    reference: compose-file/05-services/#image
+  - name: ports
+    contexts: ["service"]
+    arg_type: port_list
+    description: Exposes container ports mapped to host interfaces.
+    example: '- "8080:80"'
+    reference: compose-file/05-services/#ports
+  - name: depends_on
+    contexts: ["service"]
+    arg_type: list_or_map
+    description: Expresses startup and shutdown dependencies between services (supports service_healthy).
+    example: "depends_on:\n  db:\n    condition: service_healthy"
+    related: ["healthcheck"]
+    reference: compose-file/05-services/#depends_on
+  - name: healthcheck
+    contexts: ["service"]
+    arg_type: map
+    description: Configures a command to test whether the container is healthy.
+    example: 'test: ["CMD-SHELL", "pg_isready -U postgres"]'
+    related: ["depends_on"]
+    reference: compose-file/05-services/#healthcheck
+  - name: networks
+    contexts: ["root", "service"]
+    arg_type: map_or_list
+    description: Defines isolated container networks or attaches a service to named networks.
+    example: "networks:\n  backend:\n    driver: bridge"
+    reference: compose-file/06-networks/
+  - name: volumes
+    contexts: ["root", "service"]
+    arg_type: map_or_list
+    description: Defines persistent named volumes or mounts host paths/volumes into a service.
+    example: "volumes:\n  pgdata:\n    driver: local"
+    reference: compose-file/07-volumes/
+snippets:
+  - id: compose-web-db
+    label: Compose Web + DB Stack
+    trigger: compose-stack
+    description: Compose Specification v2 service stack with healthcheck and named volume
+    body: |
+      services:
+        app:
+          image: nginx:1.27
+          ports:
+            - "8080:80"
+          depends_on:
+            db:
+              condition: service_healthy
+        db:
+          image: postgres:16
+          environment:
+            POSTGRES_PASSWORD: change-me
+          volumes:
+            - pgdata:/var/lib/postgresql/data
+          healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U postgres"]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+      volumes:
+        pgdata:

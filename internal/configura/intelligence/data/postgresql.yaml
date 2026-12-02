@@ -1,0 +1,101 @@
+id: postgresql
+name: PostgreSQL
+category: database
+versions:
+  - "15"
+  - "16"
+  - "17"
+provenance:
+  source: Official PostgreSQL Runtime & HBA Documentation
+  url: https://www.postgresql.org/docs/current/runtime-config.html
+  retrieved_date: "2026-12-02"
+  target_version: "16+"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: partial
+validator:
+  executable: psql
+  check_args: ["--version"]
+  version_args: ["--version"]
+  uses_temp: false
+common_paths:
+  - /etc/postgresql/16/main/postgresql.conf
+  - /etc/postgresql/16/main/pg_hba.conf
+directives:
+  - name: listen_addresses
+    contexts: ["global"]
+    arg_type: string
+    default: "'localhost'"
+    description: TCP/IP address(es) on which the PostgreSQL server listens for client connections.
+    example: "listen_addresses = 'localhost'"
+    related: ["port", "max_connections"]
+    reference: runtime-config-connection.html
+  - name: port
+    contexts: ["global"]
+    arg_type: integer
+    default: "5432"
+    description: TCP port on which the PostgreSQL server listens.
+    example: "port = 5432"
+    related: ["listen_addresses"]
+    reference: runtime-config-connection.html
+  - name: max_connections
+    contexts: ["global"]
+    arg_type: integer
+    default: "100"
+    description: Maximum number of concurrent connections to the database server.
+    example: "max_connections = 200"
+    related: ["shared_buffers"]
+    reference: runtime-config-connection.html
+  - name: shared_buffers
+    contexts: ["global"]
+    arg_type: memory_size
+    default: "128MB"
+    description: Amount of memory the database server uses for shared memory buffers (~25% of RAM typical).
+    example: "shared_buffers = 2GB"
+    related: ["effective_cache_size", "work_mem"]
+    reference: runtime-config-resource.html
+  - name: work_mem
+    contexts: ["global"]
+    arg_type: memory_size
+    default: "4MB"
+    description: Base maximum memory used by a query sort or hash table before writing temporary disk files.
+    example: "work_mem = 16MB"
+    reference: runtime-config-resource.html
+  - name: effective_cache_size
+    contexts: ["global"]
+    arg_type: memory_size
+    default: "4GB"
+    description: Planner estimate of total memory available for disk caching by OS and PostgreSQL.
+    example: "effective_cache_size = 6GB"
+    reference: runtime-config-query.html
+  - name: log_min_duration_statement
+    contexts: ["global"]
+    arg_type: milliseconds
+    default: "-1"
+    description: Logs the duration of each completed statement running longer than this threshold.
+    example: "log_min_duration_statement = 250"
+    reference: runtime-config-logging.html
+  - name: scram-sha-256
+    contexts: ["pg_hba"]
+    arg_type: auth_method
+    description: Recommended SCRAM-SHA-256 password authentication method in pg_hba.conf.
+    example: "host all all 10.0.0.0/8 scram-sha-256"
+    common_mistake: Avoid legacy md5 or trust for remote TCP/IP rules in pg_hba.conf.
+    reference: auth-pg-hba-conf.html
+snippets:
+  - id: pg-hba-scram
+    label: PostgreSQL HBA SCRAM Rule
+    trigger: pghba-scram
+    description: Secure hostssl/host pg_hba.conf rule using SCRAM-SHA-256
+    security_note: Prefer hostssl and scram-sha-256 over md5 or trust.
+    body: |
+      # TYPE  DATABASE        USER            ADDRESS                 METHOD
+      local   all             postgres                                peer
+      hostssl all             all             10.10.0.0/16            scram-sha-256
+      host    all             all             0.0.0.0/0               reject

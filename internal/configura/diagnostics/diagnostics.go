@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v2"
+
+	"github.com/micro-editor/micro/v2/internal/configura/intelligence"
 )
 
 // Severity indicates the severity of a diagnostic.
@@ -57,72 +59,41 @@ type Diagnostic struct {
 
 // Analyze runs lightweight profile-aware static diagnostics on buffer lines.
 func Analyze(profileID string, lines []string) []Diagnostic {
-	switch strings.ToLower(profileID) {
-	case "yaml":
-		return analyzeYAML(lines)
-	case "json":
-		return analyzeJSON(lines)
-	case "nftables":
-		return analyzeNftables(lines)
-	case "nginx":
-		return analyzeNginx(lines)
-	case "wireguard":
-		return analyzeWireGuard(lines)
-	case "haproxy":
-		return analyzeTypos(lines, "haproxy-static", map[string]string{
-			"default_backned": "default_backend",
-			"defaut_backend":  "default_backend",
-			"balnce":          "balance",
-			"roundrobbin":     "roundrobin",
-			"timout":          "timeout",
-		})
-	case "ifupdown":
-		return analyzeTypos(lines, "ifupdown-static", map[string]string{
-			"addres":         "address",
-			"adress":         "address",
-			"gatway":         "gateway",
-			"gateawy":        "gateway",
-			"dns-nameserver": "dns-nameservers",
-			"netmsak":        "netmask",
-		})
-	case "bind9":
-		diags := checkBraceBalance(lines, "bind9-static")
-		return append(diags, analyzeTypos(lines, "bind9-static", map[string]string{
-			"recusrion":  "recursion",
-			"fowarders":  "forwarders",
-			"alow-query": "allow-query",
-			"listne-on":  "listen-on",
-		})...)
-	default:
-		return nil
-	}
-}
-
-func analyzeTypos(lines []string, source string, typos map[string]string) []Diagnostic {
+	id := strings.ToLower(profileID)
 	var diags []Diagnostic
-	for i, l := range lines {
-		if idx := strings.Index(l, "#"); idx >= 0 {
-			l = l[:idx]
-		}
-		for wrong, right := range typos {
-			if col := findWordIndex(l, wrong); col >= 0 {
-				diags = append(diags, Diagnostic{
-					Line:     i,
-					Column:   col,
-					EndCol:   col + len(wrong),
-					Severity: SeverityWarning,
-					Code:     source + "-typo",
-					Message:  fmt.Sprintf("Possible typo %q; did you mean %q?", wrong, right),
-					Source:   source,
-					Fix: &Fix{
-						Title:    fmt.Sprintf("Replace %q with %q", wrong, right),
-						Line:     i,
-						StartCol: col,
-						EndCol:   col + len(wrong),
-						NewText:  right,
-					},
-				})
+	switch id {
+	case "yaml":
+		diags = analyzeYAML(lines)
+	case "docker-compose", "ansible":
+		diags = analyzeYAML(lines)
+	case "json":
+		diags = analyzeJSON(lines)
+	case "nftables":
+		diags = analyzeNftables(lines)
+	case "nginx":
+		diags = analyzeNginx(lines)
+	case "wireguard":
+		diags = analyzeWireGuard(lines)
+	}
+	if sk, ok := intelligence.DefaultCatalog.Get(id); ok {
+		kDiags := intelligence.AnalyzeKnowledge(sk, lines, intelligence.DefaultCatalog.TargetVersion(id))
+		for _, kd := range kDiags {
+			sev := SeverityWarning
+			switch kd.Severity {
+			case "error":
+				sev = SeverityError
+			case "info":
+				sev = SeverityInfo
 			}
+			diags = append(diags, Diagnostic{
+				Line:     kd.Line,
+				Column:   kd.Column,
+				EndCol:   kd.EndCol,
+				Severity: sev,
+				Code:     kd.Code,
+				Message:  kd.Message,
+				Source:   "intelligence",
+			})
 		}
 	}
 	return diags

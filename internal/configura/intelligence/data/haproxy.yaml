@@ -48,3 +48,18 @@ directives:
     description: Sets the maximum time to wait for a connection attempt to a server to succeed.
     example: "timeout connect 5000ms"
     reference: haproxy-config#timeout-connect
+snippets:
+  - id: haproxy-http-frontend
+    label: HAProxy HTTP Frontend & Backend
+    trigger: haproxy-http
+    description: Basic HAProxy HTTP reverse proxy frontend and roundrobin backend
+    body: |
+      frontend http_in
+          bind *:80
+          mode http
+          default_backend web_servers
+
+      backend web_servers
+          mode http
+          balance roundrobin
+          server web1 127.0.0.1:8080 check

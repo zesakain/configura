@@ -1,0 +1,113 @@
+id: openvpn
+name: OpenVPN
+category: vpn
+versions:
+  - "2.5"
+  - "2.6"
+provenance:
+  source: Official OpenVPN 2.6 Reference Manual
+  url: https://openvpn.net/community-resources/reference-manual-for-openvpn-2-6/
+  retrieved_date: "2026-12-02"
+  target_version: "2.6"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: partial
+validator:
+  executable: openvpn
+  check_args: ["--config", "{file}", "--verb", "0"]
+  version_args: ["--version"]
+  uses_temp: true
+common_paths:
+  - /etc/openvpn/server/server.conf
+  - /etc/openvpn/server.conf
+  - /etc/openvpn/client.conf
+directives:
+  - name: dev
+    contexts: ["global"]
+    arg_type: device
+    required: true
+    accepted_values: ["tun", "tap"]
+    description: Selects the virtual TUN (Layer 3 IP) or TAP (Layer 2 Ethernet) network device.
+    example: "dev tun"
+    related: ["proto", "topology"]
+    reference: openvpn(8)#--dev
+  - name: proto
+    contexts: ["global"]
+    arg_type: protocol
+    default: "udp"
+    accepted_values: ["udp", "tcp", "udp4", "tcp4", "udp6", "tcp6", "tcp-server", "tcp-client"]
+    description: Transport protocol used for communicating with remote OpenVPN peers.
+    example: "proto udp"
+    related: ["port", "dev"]
+    reference: openvpn(8)#--proto
+  - name: port
+    contexts: ["global"]
+    arg_type: port
+    default: "1194"
+    description: TCP/UDP port number on which OpenVPN listens (or binds locally).
+    example: "port 1194"
+    related: ["proto", "remote"]
+    reference: openvpn(8)#--port
+  - name: ca
+    contexts: ["global"]
+    arg_type: path
+    required: true
+    description: Path to the Certificate Authority (CA) root certificate file in PEM format.
+    example: "ca /etc/openvpn/server/ca.crt"
+    related: ["cert", "key"]
+    reference: openvpn(8)#--ca
+  - name: cert
+    contexts: ["global"]
+    arg_type: path
+    required: true
+    description: Path to this peer's signed public certificate file in PEM format.
+    example: "cert /etc/openvpn/server/server.crt"
+    related: ["ca", "key"]
+    reference: openvpn(8)#--cert
+  - name: key
+    contexts: ["global"]
+    arg_type: path
+    required: true
+    description: Path to this peer's private key file corresponding to the public certificate.
+    example: "key /etc/openvpn/server/server.key"
+    common_mistake: Private key permissions must be restricted to 0600.
+    related: ["cert", "ca"]
+    reference: openvpn(8)#--key
+  - name: comp-lzo
+    contexts: ["global"]
+    arg_type: enum
+    deprecated_in: "2.4"
+    removed_in: "2.6"
+    description: Legacy LZO compression option vulnerable to VORACLE attacks and removed in OpenVPN 2.6.
+    common_mistake: Replace comp-lzo with allow-compression no or omit compression entirely.
+    reference: openvpn(8)#--compress
+  - name: data-ciphers
+    contexts: ["global"]
+    arg_type: cipher_list
+    introduced_in: "2.5"
+    default: "AES-256-GCM:AES-128-GCM"
+    description: Colon-separated list of allowed data channel ciphers negotiated via NCP.
+    example: "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305"
+    reference: openvpn(8)#--data-ciphers
+snippets:
+  - id: openvpn-server-base
+    label: OpenVPN 2.6 Server Base
+    trigger: ovpn-server
+    description: Minimal modern OpenVPN 2.6 server configuration
+    body: |
+      port 1194
+      proto udp
+      dev tun
+      ca /etc/openvpn/server/ca.crt
+      cert /etc/openvpn/server/server.crt
+      key /etc/openvpn/server/server.key
+      dh none
+      topology subnet
+      server 10.8.0.0 255.255.255.0
+      data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305

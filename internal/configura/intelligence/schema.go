@@ -100,16 +100,51 @@ type SoftwareKnowledge struct {
 
 // Catalog manages all loaded SoftwareKnowledge packs.
 type Catalog struct {
-	mu    sync.RWMutex
-	packs map[string]*SoftwareKnowledge
-	order []string
+	mu             sync.RWMutex
+	packs          map[string]*SoftwareKnowledge
+	order          []string
+	targetVersions map[string]string
 }
 
 // NewCatalog creates an empty knowledge Catalog.
 func NewCatalog() *Catalog {
 	return &Catalog{
-		packs: make(map[string]*SoftwareKnowledge),
+		packs:          make(map[string]*SoftwareKnowledge),
+		targetVersions: make(map[string]string),
 	}
+}
+
+// SetTargetVersion overrides the active target version for a software pack.
+func (c *Catalog) SetTargetVersion(softwareID, version string) {
+	id := strings.ToLower(strings.TrimSpace(softwareID))
+	if id == "" {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.targetVersions == nil {
+		c.targetVersions = make(map[string]string)
+	}
+	if strings.TrimSpace(version) == "" {
+		delete(c.targetVersions, id)
+		return
+	}
+	c.targetVersions[id] = strings.TrimSpace(version)
+}
+
+// TargetVersion returns the active target version override for a software pack,
+// falling back to the pack's Provenance.TargetVersion if no override is set.
+func (c *Catalog) TargetVersion(softwareID string) string {
+	id := strings.ToLower(strings.TrimSpace(softwareID))
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if v, ok := c.targetVersions[id]; ok && v != "" {
+		return v
+	}
+	if sk, ok := c.packs[id]; ok {
+		return sk.Provenance.TargetVersion
+	}
+	return ""
 }
 
 // Register validates and indexes a SoftwareKnowledge pack.

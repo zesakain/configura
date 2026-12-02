@@ -1,0 +1,107 @@
+id: unbound
+name: Unbound
+category: dns
+versions:
+  - "1.17"
+  - "1.19"
+  - "1.20"
+provenance:
+  source: NLnet Labs unbound.conf(5) & unbound-checkconf(8)
+  url: https://nlnetlabs.nl/documentation/unbound/unbound.conf/
+  retrieved_date: "2026-12-02"
+  target_version: "1.17+"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: unbound-checkconf
+  check_args: ["{file}"]
+  version_args: ["-V"]
+  uses_temp: true
+common_paths:
+  - /etc/unbound/unbound.conf
+  - /etc/unbound/unbound.conf.d/local.conf
+directives:
+  - name: interface
+    contexts: ["server"]
+    arg_type: ip_or_interface
+    default: "127.0.0.1"
+    description: Network interface IP address to listen on for DNS queries.
+    example: "interface: 0.0.0.0"
+    related: ["access-control", "port"]
+    reference: unbound.conf(5)#interface
+  - name: access-control
+    contexts: ["server"]
+    arg_type: cidr_action
+    description: Controls which client IP subnets are allowed or refused recursive queries.
+    example: "access-control: 192.168.1.0/24 allow"
+    common_mistake: Exposing 0.0.0.0/0 allow creates an open DNS resolver.
+    related: ["interface"]
+    reference: unbound.conf(5)#access-control
+  - name: do-ip4
+    contexts: ["server"]
+    arg_type: yes_no
+    default: "yes"
+    accepted_values: ["yes", "no"]
+    description: Enable or disable IPv4 queries and responses.
+    example: "do-ip4: yes"
+    reference: unbound.conf(5)#do-ip4
+  - name: do-ip6
+    contexts: ["server"]
+    arg_type: yes_no
+    default: "yes"
+    accepted_values: ["yes", "no"]
+    description: Enable or disable IPv6 queries and responses.
+    example: "do-ip6: yes"
+    reference: unbound.conf(5)#do-ip6
+  - name: prefetch
+    contexts: ["server"]
+    arg_type: yes_no
+    default: "no"
+    accepted_values: ["yes", "no"]
+    description: Prefetches expiring popular cache entries before their TTL reaches zero.
+    example: "prefetch: yes"
+    reference: unbound.conf(5)#prefetch
+  - name: name
+    contexts: ["forward-zone", "stub-zone"]
+    arg_type: domain
+    required: true
+    description: Domain name for the forward-zone or stub-zone (use "." for root).
+    example: 'name: "."'
+    related: ["forward-addr", "stub-addr"]
+    reference: unbound.conf(5)
+  - name: forward-addr
+    contexts: ["forward-zone"]
+    arg_type: ip_or_port
+    description: IP address of upstream recursive resolver to forward queries to.
+    example: "forward-addr: 1.1.1.1@853#cloudflare-dns.com"
+    related: ["name", "forward-tls-upstream"]
+    reference: unbound.conf(5)#forward-zone
+  - name: stub-addr
+    contexts: ["stub-zone"]
+    arg_type: ip_or_port
+    description: IP address of authoritative nameserver for this stub zone.
+    example: "stub-addr: 192.168.1.50"
+    related: ["name", "stub-prime"]
+    reference: unbound.conf(5)#stub-zone
+snippets:
+  - id: unbound-dot-forward
+    label: Unbound DoT Forwarder
+    trigger: unbound-dot
+    description: Recursive resolver forwarding all queries over DNS-over-TLS
+    body: |
+      server:
+          interface: 127.0.0.1
+          access-control: 127.0.0.0/8 allow
+          prefetch: yes
+
+      forward-zone:
+          name: "."
+          forward-tls-upstream: yes
+          forward-addr: 1.1.1.1@853#cloudflare-dns.com

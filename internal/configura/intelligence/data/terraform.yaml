@@ -1,0 +1,86 @@
+id: terraform
+name: Terraform (HCL)
+category: iac
+versions:
+  - "1.7"
+  - "1.9"
+provenance:
+  source: Official HashiCorp Terraform Language & CLI Documentation
+  url: https://developer.hashicorp.com/terraform/language
+  retrieved_date: "2026-12-02"
+  target_version: "1.7+"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: terraform
+  check_args: ["validate", "-no-color"]
+  version_args: ["version"]
+  uses_temp: false
+common_paths:
+  - main.tf
+  - variables.tf
+  - outputs.tf
+  - terraform.tfvars
+directives:
+  - name: terraform
+    contexts: ["root"]
+    arg_type: block
+    description: Top-level block configuring Terraform settings, required_version, and required_providers.
+    example: "terraform {\n  required_version = \">= 1.7.0\"\n}"
+    related: ["required_providers", "provider"]
+    reference: language/settings/
+  - name: required_providers
+    contexts: ["terraform"]
+    arg_type: block
+    description: Declares provider source addresses and version constraints required by the module.
+    example: "required_providers {\n  aws = { source = \"hashicorp/aws\", version = \"~> 5.0\" }\n}"
+    reference: language/providers/requirements/
+  - name: provider
+    contexts: ["root"]
+    arg_type: block
+    description: Configures a named infrastructure provider plugin (e.g. aws, proxmox, libvirt).
+    example: 'provider "aws" {\n  region = var.region\n}'
+    related: ["resource", "variable"]
+    reference: language/providers/configuration/
+  - name: variable
+    contexts: ["root"]
+    arg_type: block
+    description: Declares an input variable with optional type, default, description, and validation block.
+    example: 'variable "environment" {\n  type    = string\n  default = "prod"\n}'
+    related: ["output", "locals"]
+    reference: language/values/variables/
+  - name: resource
+    contexts: ["root"]
+    arg_type: block
+    description: Declares an infrastructure object of a given provider type and local name.
+    example: 'resource "aws_vpc" "main" {\n  cidr_block = "10.0.0.0/16"\n}'
+    related: ["data", "output"]
+    reference: language/resources/syntax/
+  - name: output
+    contexts: ["root"]
+    arg_type: block
+    description: Exports values from a Terraform module for inspection or parent module consumption.
+    example: 'output "vpc_id" {\n  value = aws_vpc.main.id\n}'
+    reference: language/values/outputs/
+snippets:
+  - id: terraform-skeleton
+    label: Terraform Module Skeleton
+    trigger: tf-skeleton
+    description: Standard Terraform settings, variable, and resource structure
+    body: |
+      terraform {
+        required_version = ">= 1.7.0"
+      }
+
+      variable "environment" {
+        type        = string
+        description = "Deployment environment"
+        default     = "staging"
+      }

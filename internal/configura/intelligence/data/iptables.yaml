@@ -1,0 +1,86 @@
+id: iptables
+name: iptables (iptables-restore)
+category: firewall
+versions:
+  - "1.8"
+provenance:
+  source: Linux man7.org iptables-restore(8) & iptables-extensions(8)
+  url: https://man7.org/linux/man-pages/man8/iptables-restore.8.html
+  retrieved_date: "2026-12-02"
+  target_version: "1.8+"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: iptables-restore
+  check_args: ["--test", "{file}"]
+  version_args: ["--version"]
+  uses_temp: true
+common_paths:
+  - /etc/iptables/rules.v4
+  - /etc/iptables/rules.v6
+directives:
+  - name: "*filter"
+    contexts: ["global"]
+    arg_type: table_header
+    description: Begins the default packet filtering table block (INPUT, FORWARD, OUTPUT).
+    example: "*filter"
+    related: ["COMMIT", ":INPUT"]
+    reference: iptables-restore(8)
+  - name: "*nat"
+    contexts: ["global"]
+    arg_type: table_header
+    description: Begins the Network Address Translation table block (PREROUTING, POSTROUTING, OUTPUT).
+    example: "*nat"
+    related: ["COMMIT", "MASQUERADE"]
+    reference: iptables-restore(8)
+  - name: "*mangle"
+    contexts: ["global"]
+    arg_type: table_header
+    description: Begins the packet alteration (mangle) table block.
+    example: "*mangle"
+    related: ["COMMIT"]
+    reference: iptables-restore(8)
+  - name: ":INPUT"
+    contexts: ["filter"]
+    arg_type: policy_counter
+    accepted_values: ["ACCEPT", "DROP"]
+    description: Sets the default policy and packet/byte counters for the INPUT chain.
+    example: ":INPUT DROP [0:0]"
+    related: [":FORWARD", ":OUTPUT"]
+    reference: iptables-restore(8)
+  - name: COMMIT
+    contexts: ["filter", "nat", "mangle"]
+    arg_type: keyword
+    required: true
+    description: Commits all accumulated rules for the current table atomically.
+    example: "COMMIT"
+    common_mistake: Missing COMMIT at the end of a table block causes iptables-restore to fail.
+    reference: iptables-restore(8)
+  - name: -A
+    contexts: ["filter", "nat", "mangle"]
+    arg_type: rule_spec
+    description: Appends a rule specification to the end of the selected chain.
+    example: "-A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT"
+    reference: iptables(8)
+snippets:
+  - id: iptables-basic-filter
+    label: Basic Stateful Filter Table
+    trigger: iptables-filter
+    description: Safe stateful iptables-restore filter ruleset allowing loopback and SSH
+    security_note: Always allow established connections and SSH before setting INPUT DROP.
+    body: |
+      *filter
+      :INPUT DROP [0:0]
+      :FORWARD DROP [0:0]
+      :OUTPUT ACCEPT [0:0]
+      -A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+      -A INPUT -i lo -j ACCEPT
+      -A INPUT -p tcp --dport 22 -j ACCEPT
+      COMMIT

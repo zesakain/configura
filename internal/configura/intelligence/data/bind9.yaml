@@ -1,0 +1,113 @@
+id: bind9
+name: BIND 9
+category: dns
+versions:
+  - "9.18"
+  - "9.20"
+provenance:
+  source: Official ISC BIND 9 Reference Manual
+  url: https://bind9.readthedocs.io/
+  retrieved_date: "2026-12-02"
+  target_version: "9.18+"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: named-checkconf
+  check_args: ["-z", "{file}"]
+  version_args: ["-v"]
+  uses_temp: true
+common_paths:
+  - /etc/bind/named.conf
+  - /etc/bind/named.conf.options
+  - /etc/bind/named.conf.local
+  - /etc/named.conf
+directives:
+  - name: directory
+    contexts: ["options"]
+    arg_type: path
+    description: Working directory of the named server for relative file paths.
+    example: 'directory "/var/cache/bind";'
+    reference: named.conf(5)#options
+  - name: listen-on
+    contexts: ["options"]
+    arg_type: address_match_list
+    default: "{ any; }"
+    description: Specifies IPv4 addresses and optional port on which named accepts DNS queries.
+    example: "listen-on { 127.0.0.1; 192.168.1.10; };"
+    related: ["listen-on-v6", "allow-query"]
+    reference: named.conf(5)#listen-on
+  - name: listen-on-v6
+    contexts: ["options"]
+    arg_type: address_match_list
+    default: "{ any; }"
+    description: Specifies IPv6 addresses and optional port on which named accepts DNS queries.
+    example: "listen-on-v6 { ::1; };"
+    related: ["listen-on"]
+    reference: named.conf(5)#listen-on-v6
+  - name: allow-query
+    contexts: ["options", "zone"]
+    arg_type: address_match_list
+    default: "{ any; }"
+    description: Address match list defining which hosts are allowed to ask ordinary DNS questions.
+    example: "allow-query { localhost; 192.168.1.0/24; };"
+    related: ["recursion", "allow-transfer"]
+    reference: named.conf(5)#allow-query
+  - name: recursion
+    contexts: ["options"]
+    arg_type: yes_no
+    default: "yes"
+    accepted_values: ["yes", "no"]
+    description: Controls whether named performs recursive queries on behalf of clients.
+    example: "recursion no;"
+    common_mistake: Leaving recursion enabled on public authoritative servers creates an open resolver.
+    related: ["allow-recursion", "allow-query"]
+    reference: named.conf(5)#recursion
+  - name: dnssec-validation
+    contexts: ["options"]
+    arg_type: enum
+    default: "auto"
+    accepted_values: ["yes", "no", "auto"]
+    description: Enables DNSSEC validation in the recursive resolver.
+    example: "dnssec-validation auto;"
+    reference: named.conf(5)#dnssec-validation
+  - name: type
+    contexts: ["zone"]
+    arg_type: enum
+    required: true
+    accepted_values: ["primary", "secondary", "master", "slave", "forward", "hint", "stub"]
+    description: Defines the operational role of this server for the declared zone.
+    example: "type primary;"
+    related: ["file", "allow-transfer"]
+    reference: named.conf(5)#zone
+  - name: file
+    contexts: ["zone"]
+    arg_type: string
+    description: Path to the zone master database file relative to the options directory.
+    example: 'file "/etc/bind/db.example.local";'
+    related: ["type"]
+    reference: named.conf(5)#zone
+  - name: allow-transfer
+    contexts: ["options", "zone"]
+    arg_type: address_match_list
+    description: Specifies which secondary servers are permitted to perform zone transfers (AXFR/IXFR).
+    example: "allow-transfer { 192.168.1.51; };"
+    related: ["type", "also-notify"]
+    reference: named.conf(5)#allow-transfer
+snippets:
+  - id: bind9-authoritative-zone
+    label: Authoritative Primary Zone
+    trigger: zone-primary
+    description: Authoritative BIND 9 primary zone block
+    body: |
+      zone "example.local" {
+          type primary;
+          file "/etc/bind/db.example.local";
+          allow-transfer { none; };
+      };

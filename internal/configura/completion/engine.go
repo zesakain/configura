@@ -239,4 +239,9 @@ func init() {
 	DefaultEngine.Register("roundcube", NewDictProvider("roundcube", roundcubeItems))
 	DefaultEngine.Register("openssh", NewKnowledgeProvider("openssh"))
 	DefaultEngine.Register("systemd", NewKnowledgeProvider("systemd"))
+	DefaultEngine.Register("docker-compose", NewKnowledgeProvider("docker-compose"))
+	DefaultEngine.Register("networkmanager", NewKnowledgeProvider("networkmanager"))
+	DefaultEngine.Register("postgresql", NewKnowledgeProvider("postgresql"))
+	DefaultEngine.Register("ansible", NewKnowledgeProvider("ansible"))
+	DefaultEngine.Register("terraform", NewKnowledgeProvider("terraform"))
 }
