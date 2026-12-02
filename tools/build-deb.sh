@@ -6,18 +6,26 @@ cd "$ROOT_DIR"
 
 HASH="$(git rev-parse --short HEAD)"
 DATE="$(date -u +%Y-%m-%d)"
+COMMIT_DATE="$(date -u +%Y%m%d)"
+COMMIT_COUNT="$(git rev-list --count HEAD)"
 RAW_VER="$(go run tools/build-version.go 2>/dev/null || true)"
+
 if [[ -n "${CONFIGURA_VERSION:-}" ]]; then
     VERSION="${CONFIGURA_VERSION#v}"
 elif [[ -n "${GITHUB_REF_NAME:-}" && "${GITHUB_REF_NAME}" == v* ]]; then
     VERSION="${GITHUB_REF_NAME#v}"
-elif [[ -z "$RAW_VER" || "$RAW_VER" == "0.0.0-unknown" ]]; then
-    VERSION="0.1.0+git${HASH}"
-else
+elif [[ -n "$RAW_VER" && "$RAW_VER" != "0.0.0-unknown" ]]; then
     VERSION="$RAW_VER"
+else
+    VERSION="0.0.${COMMIT_COUNT}+git${COMMIT_DATE}.${HASH}"
 fi
 
-ARCHES=("amd64" "arm64")
+if [[ -n "${TARGET_ARCHES:-}" ]]; then
+    read -r -a ARCHES <<< "$TARGET_ARCHES"
+else
+    ARCHES=("amd64" "arm64")
+fi
+
 OUT_DIR="${ROOT_DIR}/dist"
 STAGE_ROOT="$(mktemp -d)"
 trap 'rm -rf "$STAGE_ROOT"' EXIT
@@ -25,6 +33,17 @@ trap 'rm -rf "$STAGE_ROOT"' EXIT
 mkdir -p "$OUT_DIR"
 
 LDFLAGS="-s -w -X github.com/micro-editor/micro/v2/internal/util.Version=${VERSION} -X github.com/micro-editor/micro/v2/internal/util.CommitHash=${HASH} -X 'github.com/micro-editor/micro/v2/internal/util.CompileDate=${DATE}'"
+
+# Generate dynamic Debian changelog from recent git history
+DEB_DATE="$(date -u -R)"
+{
+    echo "configura (${VERSION}) unstable; urgency=medium"
+    echo ""
+    git log -n 10 --pretty=format:"  * %s (%h)"
+    echo ""
+    echo ""
+    echo " -- zesakain <zesakain@gmail.com>  ${DEB_DATE}"
+} > "${STAGE_ROOT}/changelog.Debian"
 
 ARTIFACT_LIST=()
 
@@ -50,7 +69,7 @@ for ARCH in "${ARCHES[@]}"; do
     chmod 0755 "${DATA_DIR}/usr/bin/configura"
 
     cp packaging/debian/copyright "${DATA_DIR}/usr/share/doc/configura/copyright"
-    gzip -n -9 -c packaging/debian/changelog > "${DATA_DIR}/usr/share/doc/configura/changelog.Debian.gz"
+    gzip -n -9 -c "${STAGE_ROOT}/changelog.Debian" > "${DATA_DIR}/usr/share/doc/configura/changelog.Debian.gz"
     if [[ -f README.md ]]; then
         cp README.md "${DATA_DIR}/usr/share/doc/configura/README.md"
     fi

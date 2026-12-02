@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Optional version override (e.g. 0.1.0)"
+        description: "Optional version override (auto-derived from git if empty)"
         required: false
         default: ""
 
@@ -15,7 +15,72 @@ permissions:
   contents: write
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Install Go and Debian tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git tar gzip
+          curl -fsSL https://go.dev/dl/go1.23.6.linux-amd64.tar.gz | tar -C /usr/local -xz
+          echo "/usr/local/go/bin" >> "$GITHUB_PATH"
+
+      - name: Run Configura tests
+        run: |
+          go vet ./internal/configura/...
+          go test -count=1 ./...
+
+  package:
+    needs: test
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Install Go and Debian packaging tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git dpkg lintian binutils gzip tar
+          curl -fsSL https://go.dev/dl/go1.23.6.linux-amd64.tar.gz | tar -C /usr/local -xz
+          echo "/usr/local/go/bin" >> "$GITHUB_PATH"
+
+      - name: Build .deb and tarball for ${{ matrix.arch }}
+        env:
+          CONFIGURA_VERSION: ${{ inputs.version }}
+          TARGET_ARCHES: ${{ matrix.arch }}
+        run: |
+          chmod +x tools/build-deb.sh
+          ./tools/build-deb.sh
+
+      - name: Validate .deb with dpkg-deb and lintian
+        run: |
+          for deb in dist/*_${{ matrix.arch }}.deb; do
+            dpkg-deb --info "$deb"
+            dpkg-deb --contents "$deb"
+            lintian --no-tag-display-limit "$deb" || true
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.arch }}
+          path: |
+            dist/*.deb
+            dist/*.tar.gz
+
   release:
+    needs: package
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,40 +88,30 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
-      - uses: actions/setup-go@v5
+      - uses: actions/download-artifact@v4
         with:
-          go-version: "1.23.x"
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
 
-      - name: Install Debian validation tools
+      - name: Compute dynamic tag and SHA256SUMS
+        id: meta
         run: |
-          sudo apt-get update
-          sudo apt-get install -y dpkg lintian
-
-      - name: Run tests before packaging
-        run: |
-          go vet ./internal/configura/...
-          go test -count=1 ./...
-
-      - name: Build .deb packages and tarballs (amd64 & arm64)
-        env:
-          CONFIGURA_VERSION: ${{ inputs.version }}
-        run: |
-          chmod +x tools/build-deb.sh
-          ./tools/build-deb.sh
-
-      - name: Validate Debian packages
-        run: |
-          for deb in dist/*.deb; do
-            echo "=== $deb ==="
-            dpkg-deb --info "$deb"
-            dpkg-deb --contents "$deb"
-            lintian --no-tag-display-limit "$deb" || true
-          done
-          (cd dist && sha256sum -c SHA256SUMS)
+          (cd dist && sha256sum *.deb *.tar.gz > SHA256SUMS)
+          if [[ "${GITHUB_REF_NAME}" == v* ]]; then
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          elif [[ -n "${{ inputs.version }}" ]]; then
+            echo "tag=v${{ inputs.version#v }}" >> "$GITHUB_OUTPUT"
+          else
+            COUNT="$(git rev-list --count HEAD)"
+            HASH="$(git rev-parse --short HEAD)"
+            echo "tag=v0.0.${COUNT}-git.${HASH}" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.meta.outputs.tag }}
           generate_release_notes: true
           files: |
             dist/*.deb
