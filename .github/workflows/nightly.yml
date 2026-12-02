@@ -1,0 +1,109 @@
+name: Nightly Build & Prerelease
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-package:
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+    timeout-minutes: 25
+    strategy:
+      fail-fast: true
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Install Go and Debian packaging tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git dpkg lintian binutils gzip tar
+          curl -fsSL https://go.dev/dl/go1.23.6.linux-amd64.tar.gz | tar -C /usr/local -xz
+          echo "/usr/local/go/bin" >> "$GITHUB_PATH"
+
+      - name: Build and package (${{ matrix.arch }})
+        env:
+          CONFIGURA_CHANNEL: nightly
+          TARGET_ARCHES: ${{ matrix.arch }}
+        run: |
+          chmod +x scripts/*.sh
+          ./scripts/build.sh
+          ./scripts/package-deb.sh
+
+      - name: Validate package (${{ matrix.arch }})
+        env:
+          CONFIGURA_CHANNEL: nightly
+          TARGET_ARCHES: ${{ matrix.arch }}
+        run: |
+          if [[ "${{ matrix.arch }}" == "amd64" ]]; then
+            ./scripts/validate-release.sh --test-install
+          else
+            ./scripts/validate-release.sh
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nightly-${{ matrix.arch }}
+          retention-days: 7
+          path: |
+            dist/*.deb
+            dist/*.tar.gz
+
+  publish-nightly:
+    needs: build-and-package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: nightly-*
+          path: dist
+          merge-multiple: true
+
+      - name: Generate nightly metadata and SHA256SUMS
+        id: meta
+        env:
+          CONFIGURA_CHANNEL: nightly
+        run: |
+          chmod +x scripts/*.sh
+          ./scripts/generate-metadata.sh --github-output
+          (cd dist && sha256sum *.deb *.tar.gz > SHA256SUMS)
+
+      - name: Publish rolling nightly prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nightly
+          name: "Configura Nightly (${{ steps.meta.outputs.version }})"
+          body: |
+            Automated nightly build from commit `${{ steps.meta.outputs.commit_hash }}` (${{ steps.meta.outputs.build_date }}).
+            Channel: `nightly` (prerelease).
+          prerelease: true
+          make_latest: "false"
+          files: |
+            dist/*.deb
+            dist/*.tar.gz
+            dist/SHA256SUMS
+            install.sh
+            update.sh
+            uninstall.sh

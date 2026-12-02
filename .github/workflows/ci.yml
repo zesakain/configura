@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+      - main
+      - develop
+      - "feat/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Format, Vet, Test & Cross-Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.x"
+          cache: true
+
+      - name: Check formatting (gofmt)
+        run: |
+          UNFORMATTED="$(gofmt -l internal/configura/)"
+          if [[ -n "$UNFORMATTED" ]]; then
+            echo "Unformatted files:"
+            echo "$UNFORMATTED"
+            exit 1
+          fi
+
+      - name: Run go vet
+        run: go vet ./internal/configura/...
+
+      - name: Run race detector tests
+        run: go test -race ./internal/configura/...
+
+      - name: Run full test suite
+        run: go test -count=1 ./...
+
+      - name: Build amd64 and arm64 binaries
+        env:
+          CONFIGURA_CHANNEL: nightly
+          TARGET_ARCHES: "amd64 arm64"
+        run: |
+          chmod +x scripts/*.sh
+          ./scripts/build.sh
+          ./dist/bin/amd64/configura --version

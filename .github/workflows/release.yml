@@ -1,0 +1,147 @@
+name: Stable Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-rc.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Semantic version tag to release (e.g. v1.0.0)"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate-and-test:
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Validate semantic version tag
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ -n "${{ inputs.tag }}" ]]; then
+            TAG="${{ inputs.tag }}"
+          fi
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
+            echo "Invalid stable release tag: $TAG (expected vX.Y.Z)" >&2
+            exit 1
+          fi
+
+      - name: Install Go and build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git tar gzip
+          curl -fsSL https://go.dev/dl/go1.23.6.linux-amd64.tar.gz | tar -C /usr/local -xz
+          echo "/usr/local/go/bin" >> "$GITHUB_PATH"
+
+      - name: Run vet and full test suite
+        run: |
+          go vet ./internal/configura/...
+          go test -count=1 ./...
+
+  package:
+    needs: validate-and-test
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+    timeout-minutes: 25
+    strategy:
+      fail-fast: true
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Install Go and Debian packaging tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git dpkg lintian binutils gzip tar
+          curl -fsSL https://go.dev/dl/go1.23.6.linux-amd64.tar.gz | tar -C /usr/local -xz
+          echo "/usr/local/go/bin" >> "$GITHUB_PATH"
+
+      - name: Build and package stable (${{ matrix.arch }})
+        env:
+          CONFIGURA_CHANNEL: stable
+          CONFIGURA_VERSION: ${{ inputs.tag }}
+          TARGET_ARCHES: ${{ matrix.arch }}
+        run: |
+          chmod +x scripts/*.sh
+          ./scripts/build.sh
+          ./scripts/package-deb.sh
+
+      - name: Validate stable package (${{ matrix.arch }})
+        env:
+          CONFIGURA_CHANNEL: stable
+          CONFIGURA_VERSION: ${{ inputs.tag }}
+          TARGET_ARCHES: ${{ matrix.arch }}
+        run: |
+          if [[ "${{ matrix.arch }}" == "amd64" ]]; then
+            ./scripts/validate-release.sh --test-install
+          else
+            ./scripts/validate-release.sh
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.arch }}
+          retention-days: 14
+          path: |
+            dist/*.deb
+            dist/*.tar.gz
+
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+
+      - name: Generate stable metadata and SHA256SUMS
+        id: meta
+        env:
+          CONFIGURA_CHANNEL: stable
+          CONFIGURA_VERSION: ${{ inputs.tag }}
+        run: |
+          chmod +x scripts/*.sh
+          ./scripts/generate-metadata.sh --github-output
+          (cd dist && sha256sum *.deb *.tar.gz > SHA256SUMS)
+
+      - name: Publish Stable GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "Configura ${{ steps.meta.outputs.tag }}"
+          generate_release_notes: true
+          prerelease: false
+          make_latest: "true"
+          files: |
+            dist/*.deb
+            dist/*.tar.gz
+            dist/SHA256SUMS
+            install.sh
+            update.sh
+            uninstall.sh

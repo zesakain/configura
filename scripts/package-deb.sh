@@ -4,27 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-HASH="$(git rev-parse --short HEAD)"
-DATE="$(date -u +%Y-%m-%d)"
-COMMIT_DATE="$(date -u +%Y%m%d)"
-COMMIT_COUNT="$(git rev-list --count HEAD)"
-RAW_VER="$(go run tools/build-version.go 2>/dev/null || true)"
-
-if [[ -n "${CONFIGURA_VERSION:-}" ]]; then
-    VERSION="${CONFIGURA_VERSION#v}"
-elif [[ -n "${GITHUB_REF_NAME:-}" && "${GITHUB_REF_NAME}" == v* ]]; then
-    VERSION="${GITHUB_REF_NAME#v}"
-elif [[ -n "$RAW_VER" && "$RAW_VER" != "0.0.0-unknown" ]]; then
-    VERSION="$RAW_VER"
-else
-    VERSION="0.0.${COMMIT_COUNT}+git${COMMIT_DATE}.${HASH}"
-fi
-
-if [[ -n "${TARGET_ARCHES:-}" ]]; then
-    read -r -a ARCHES <<< "$TARGET_ARCHES"
-else
-    ARCHES=("amd64" "arm64")
-fi
+eval "$("${ROOT_DIR}/scripts/generate-metadata.sh")"
+read -r -a ARCH_ARRAY <<< "$ARCHES"
 
 OUT_DIR="${ROOT_DIR}/dist"
 STAGE_ROOT="$(mktemp -d)"
@@ -32,12 +13,9 @@ trap 'rm -rf "$STAGE_ROOT"' EXIT
 
 mkdir -p "$OUT_DIR"
 
-LDFLAGS="-s -w -X github.com/micro-editor/micro/v2/internal/util.Version=${VERSION} -X github.com/micro-editor/micro/v2/internal/util.CommitHash=${HASH} -X 'github.com/micro-editor/micro/v2/internal/util.CompileDate=${DATE}'"
-
-# Generate dynamic Debian changelog from recent git history
 DEB_DATE="$(date -u -R)"
 {
-    echo "configura (${VERSION}) unstable; urgency=medium"
+    echo "configura (${DEB_VERSION}) unstable; urgency=medium"
     echo ""
     git log -n 10 --pretty=format:"  * %s (%h)"
     echo ""
@@ -45,15 +23,16 @@ DEB_DATE="$(date -u -R)"
     echo " -- zesakain <zesakain@gmail.com>  ${DEB_DATE}"
 } > "${STAGE_ROOT}/changelog.Debian"
 
-ARTIFACT_LIST=()
+for ARCH in "${ARCH_ARRAY[@]}"; do
+    BIN_PATH="${OUT_DIR}/bin/${ARCH}/configura"
+    if [[ ! -x "$BIN_PATH" ]]; then
+        TARGET_ARCHES="$ARCH" "${ROOT_DIR}/scripts/build.sh"
+    fi
 
-for ARCH in "${ARCHES[@]}"; do
-    PKG_DIR="${STAGE_ROOT}/configura_${VERSION}_${ARCH}"
+    PKG_DIR="${STAGE_ROOT}/pkg_${ARCH}"
     DATA_DIR="${PKG_DIR}/data"
     CTRL_DIR="${PKG_DIR}/control"
-    TAR_STAGE="${PKG_DIR}/tarball"
-    DEB_FILE="${OUT_DIR}/configura_${VERSION}_${ARCH}.deb"
-    TAR_FILE="${OUT_DIR}/configura_${VERSION}_linux_${ARCH}.tar.gz"
+    DEB_FILE="${OUT_DIR}/configura_${DEB_VERSION}_${ARCH}.deb"
 
     mkdir -p \
         "${DATA_DIR}/usr/bin" \
@@ -61,11 +40,9 @@ for ARCH in "${ARCHES[@]}"; do
         "${DATA_DIR}/usr/share/man/man1" \
         "${DATA_DIR}/usr/share/applications" \
         "${DATA_DIR}/usr/share/bash-completion/completions" \
-        "${CTRL_DIR}" \
-        "${TAR_STAGE}"
+        "${CTRL_DIR}"
 
-    echo "==> Building configura for linux/${ARCH} (${VERSION})..."
-    CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" go build -trimpath -ldflags "$LDFLAGS" -o "${DATA_DIR}/usr/bin/configura" ./cmd/micro
+    cp "$BIN_PATH" "${DATA_DIR}/usr/bin/configura"
     chmod 0755 "${DATA_DIR}/usr/bin/configura"
 
     cp packaging/debian/copyright "${DATA_DIR}/usr/share/doc/configura/copyright"
@@ -84,19 +61,9 @@ for ARCH in "${ARCHES[@]}"; do
         "${DATA_DIR}/usr/share/applications/configura.desktop" \
         "${DATA_DIR}/usr/share/bash-completion/completions/configura"
 
-    # Build portable Linux tarball
-    cp "${DATA_DIR}/usr/bin/configura" "${TAR_STAGE}/configura"
-    cp packaging/debian/copyright "${TAR_STAGE}/LICENSE"
-    cp packaging/debian/configura.1 "${TAR_STAGE}/configura.1"
-    if [[ -f README.md ]]; then
-        cp README.md "${TAR_STAGE}/README.md"
-    fi
-    tar --numeric-owner --owner=0 --group=0 -C "$TAR_STAGE" -czf "$TAR_FILE" .
-    echo "==> Created ${TAR_FILE}"
-
     INSTALLED_SIZE="$(du -sk "$DATA_DIR" | awk '{print $1}')"
 
-    sed -e "s/@VERSION@/${VERSION}/g" \
+    sed -e "s/@VERSION@/${DEB_VERSION}/g" \
         -e "s/@ARCH@/${ARCH}/g" \
         -e "s/@INSTALLED_SIZE@/${INSTALLED_SIZE}/g" \
         packaging/debian/control.in > "${CTRL_DIR}/control"
@@ -121,9 +88,7 @@ for ARCH in "${ARCHES[@]}"; do
         (cd "$PKG_DIR" && ar rcs "$DEB_FILE" debian-binary control.tar.gz data.tar.gz)
     fi
     echo "==> Created ${DEB_FILE}"
-
-    ARTIFACT_LIST+=("$(basename "$DEB_FILE")" "$(basename "$TAR_FILE")")
 done
 
-(cd "$OUT_DIR" && sha256sum "${ARTIFACT_LIST[@]}" > SHA256SUMS)
-echo "==> Wrote ${OUT_DIR}/SHA256SUMS"
+(cd "$OUT_DIR" && sha256sum configura_*.deb configura_*.tar.gz > SHA256SUMS)
+echo "==> Updated ${OUT_DIR}/SHA256SUMS"

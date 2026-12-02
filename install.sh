@@ -2,9 +2,11 @@
 set -euo pipefail
 
 REPO="${CONFIGURA_REPO:-zesakain/configura}"
+CHANNEL="stable" # stable | nightly
 VERSION=""
-METHOD="auto"   # auto | deb | tarball
+METHOD="auto"    # auto | deb | tarball
 USER_ONLY=0
+SYSTEM_WIDE=0
 DRY_RUN=0
 
 usage() {
@@ -15,16 +17,27 @@ Usage:
   install.sh [options]
 
 Options:
-  --version <tag>   Install a specific release tag (e.g. v0.1.0). Default: latest.
-  --user            Install binary to ~/.local/bin/configura (no root required).
-  --method <mode>   Installation method: auto | deb | tarball (default: auto).
-  --dry-run         Print resolved download URL and actions without installing.
+  --channel <name>  Release channel: stable | nightly (default: stable).
+  --nightly         Shorthand for --channel nightly.
+  --version <tag>   Install a specific release tag (e.g. v1.0.0).
+  --user            Install to ~/.local/bin/configura without root/sudo.
+  --system          Install system-wide (/usr/bin/configura via .deb or /usr/local/bin/configura).
+  --method <mode>   Package method: auto | deb | tarball (default: auto).
+  --dry-run         Print resolved release, asset URL, and actions without installing.
   -h, --help        Show this help message.
 EOF
 }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --channel)
+            CHANNEL="${2:-stable}"
+            shift 2
+            ;;
+        --nightly)
+            CHANNEL="nightly"
+            shift
+            ;;
         --version)
             VERSION="${2:-}"
             shift 2
@@ -32,6 +45,10 @@ while [[ $# -gt 0 ]]; do
         --user)
             USER_ONLY=1
             METHOD="tarball"
+            shift
+            ;;
+        --system)
+            SYSTEM_WIDE=1
             shift
             ;;
         --method)
@@ -54,49 +71,53 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-OS="$(uname -s)"
-if [[ "$OS" != "Linux" ]]; then
-    echo "Unsupported OS: $OS (Configura packages target Linux)." >&2
+if [[ "$USER_ONLY" -eq 1 && "$SYSTEM_WIDE" -eq 1 ]]; then
+    echo "Cannot combine --user and --system." >&2
     exit 1
 fi
 
-RAW_ARCH="$(uname -m)"
-case "$RAW_ARCH" in
-    x86_64|amd64)
-        ARCH="amd64"
-        ;;
-    aarch64|arm64)
-        ARCH="arm64"
-        ;;
+if [[ "$CHANNEL" != "stable" && "$CHANNEL" != "nightly" ]]; then
+    echo "Invalid channel: $CHANNEL (must be stable or nightly)." >&2
+    exit 1
+fi
+
+OS="$(uname -s)"
+if [[ "$OS" != "Linux" ]]; then
+    echo "Unsupported OS: $OS (Configura targets Linux)." >&2
+    exit 1
+fi
+
+case "$(uname -m)" in
+    x86_64|amd64) ARCH="amd64" ;;
+    aarch64|arm64) ARCH="arm64" ;;
     *)
-        echo "Unsupported architecture: $RAW_ARCH (supported: amd64, arm64)." >&2
+        echo "Unsupported architecture: $(uname -m) (supported: amd64, arm64)." >&2
         exit 1
         ;;
 esac
 
-need_cmd() {
-    if ! command -v "$1" >/dev/null 2>&1; then
-        echo "Required tool not found: $1" >&2
+for cmd in curl sha256sum tar; do
+    if ! command -v "$cmd" >/dev/null 2>&1; then
+        echo "Required command not found: $cmd" >&2
         exit 1
     fi
-}
+done
 
-need_cmd curl
-need_cmd sha256sum
-need_cmd tar
-
-if [[ -z "$VERSION" ]]; then
-    echo "==> Fetching latest release tag from github.com/${REPO}..."
+if [[ -n "$VERSION" ]]; then
+    RELEASE_TAG="$VERSION"
+elif [[ "$CHANNEL" == "nightly" ]]; then
+    RELEASE_TAG="nightly"
+else
     API_URL="https://api.github.com/repos/${REPO}/releases/latest"
-    VERSION="$(curl -fsSL "$API_URL" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)"
-    if [[ -z "$VERSION" ]]; then
-        echo "Failed to resolve latest release tag from ${API_URL}" >&2
+    RELEASE_TAG="$(curl -fsSL "$API_URL" 2>/dev/null | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1 || true)"
+    if [[ -z "$RELEASE_TAG" ]]; then
+        echo "No stable release found for ${REPO}. Use --nightly to install the nightly build." >&2
         exit 1
     fi
 fi
 
-VER_NO_V="${VERSION#v}"
-BASE_URL="https://github.com/${REPO}/releases/download/${VERSION}"
+BASE_URL="https://github.com/${REPO}/releases/download/${RELEASE_TAG}"
+SUMS_URL="${BASE_URL}/SHA256SUMS"
 
 if [[ "$METHOD" == "auto" ]]; then
     if [[ "$USER_ONLY" -eq 0 ]] && command -v dpkg >/dev/null 2>&1 && [[ -f /etc/debian_version ]]; then
@@ -106,62 +127,76 @@ if [[ "$METHOD" == "auto" ]]; then
     fi
 fi
 
-if [[ "$METHOD" == "deb" ]]; then
-    ASSET="configura_${VER_NO_V}_${ARCH}.deb"
-else
-    ASSET="configura_${VER_NO_V}_linux_${ARCH}.tar.gz"
-fi
-
-ASSET_URL="${BASE_URL}/${ASSET}"
-SUMS_URL="${BASE_URL}/SHA256SUMS"
-
-echo "==> Release: ${VERSION} (${ARCH}, method=${METHOD})"
-echo "==> Asset:   ${ASSET_URL}"
-
 if [[ "$DRY_RUN" -eq 1 ]]; then
-    echo "[dry-run] Would download ${ASSET_URL} and ${SUMS_URL}, verify SHA256, and install."
+    echo "==> Channel: ${CHANNEL} | Tag: ${RELEASE_TAG} | Arch: ${ARCH} | Method: ${METHOD}"
+    echo "==> Checksums: ${SUMS_URL}"
+    echo "[dry-run] Would resolve ${ARCH} ${METHOD} asset from SHA256SUMS, verify SHA256, and install (user_only=${USER_ONLY})."
     exit 0
 fi
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-echo "==> Downloading ${ASSET} and SHA256SUMS..."
+echo "==> Fetching checksums from ${SUMS_URL}..."
+if ! curl -fsSL "$SUMS_URL" -o "${TMP_DIR}/SHA256SUMS"; then
+    echo "Failed to download ${SUMS_URL}. Verify release '${RELEASE_TAG}' exists." >&2
+    exit 1
+fi
+
+if [[ "$METHOD" == "deb" ]]; then
+    ASSET="$(awk '{print $2}' "${TMP_DIR}/SHA256SUMS" | grep -E "^configura_.*_${ARCH}\.deb$" | head -n1 || true)"
+else
+    ASSET="$(awk '{print $2}' "${TMP_DIR}/SHA256SUMS" | grep -E "^configura_.*_linux_${ARCH}\.tar\.gz$" | head -n1 || true)"
+fi
+
+if [[ -z "$ASSET" ]]; then
+    echo "Could not find ${ARCH} ${METHOD} asset in ${SUMS_URL}" >&2
+    exit 1
+fi
+
+ASSET_URL="${BASE_URL}/${ASSET}"
+echo "==> Channel: ${CHANNEL} | Tag: ${RELEASE_TAG} | Arch: ${ARCH} | Method: ${METHOD}"
+echo "==> Asset:   ${ASSET_URL}"
+
+if [[ "$DRY_RUN" -eq 1 ]]; then
+    echo "[dry-run] Would download ${ASSET}, verify SHA256, and install (user_only=${USER_ONLY})."
+    exit 0
+fi
+
+echo "==> Downloading ${ASSET}..."
 curl -fL --progress-bar "$ASSET_URL" -o "${TMP_DIR}/${ASSET}"
-curl -fsSL "$SUMS_URL" -o "${TMP_DIR}/SHA256SUMS"
 
 echo "==> Verifying SHA256 checksum..."
 (cd "$TMP_DIR" && grep -F "  ${ASSET}" SHA256SUMS | sha256sum -c -)
 
-run_priv() {
-    if [[ "$(id -u)" -eq 0 ]]; then
-        "$@"
-    elif command -v sudo >/dev/null 2>&1; then
-        sudo "$@"
-    else
-        echo "Root privileges required for system install. Re-run with sudo or use --user." >&2
+if [[ "$USER_ONLY" -eq 1 ]]; then
+    tar -xzf "${TMP_DIR}/${ASSET}" -C "$TMP_DIR" ./configura
+    DEST_DIR="${HOME}/.local/bin"
+    mkdir -p "$DEST_DIR"
+    install -m 0755 "${TMP_DIR}/configura" "${DEST_DIR}/configura"
+    echo "==> Installed to ${DEST_DIR}/configura (user configurations untouched)."
+    exit 0
+fi
+
+if [[ "$(id -u)" -ne 0 ]]; then
+    if [[ "$SYSTEM_WIDE" -eq 1 ]]; then
+        echo "System-wide installation requires root privileges. Re-run with sudo or use --user." >&2
         exit 1
     fi
-}
+    echo "Not running as root; pass --user for ~/.local/bin or run with sudo --system for system-wide install." >&2
+    exit 1
+fi
 
 if [[ "$METHOD" == "deb" ]]; then
-    echo "==> Installing Debian package..."
     if command -v apt-get >/dev/null 2>&1; then
-        run_priv apt-get install -y "${TMP_DIR}/${ASSET}"
+        apt-get install -y "${TMP_DIR}/${ASSET}"
     else
-        run_priv dpkg -i "${TMP_DIR}/${ASSET}"
+        dpkg -i "${TMP_DIR}/${ASSET}"
     fi
 else
     tar -xzf "${TMP_DIR}/${ASSET}" -C "$TMP_DIR" ./configura
-    if [[ "$USER_ONLY" -eq 1 ]]; then
-        DEST_DIR="${HOME}/.local/bin"
-        mkdir -p "$DEST_DIR"
-        install -m 0755 "${TMP_DIR}/configura" "${DEST_DIR}/configura"
-        echo "==> Installed to ${DEST_DIR}/configura"
-    else
-        run_priv install -m 0755 "${TMP_DIR}/configura" /usr/local/bin/configura
-        echo "==> Installed to /usr/local/bin/configura"
-    fi
+    install -m 0755 "${TMP_DIR}/configura" /usr/local/bin/configura
+    echo "==> Installed to /usr/local/bin/configura"
 fi
 
 echo "==> Done! Verify with: configura --version"

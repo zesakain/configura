@@ -1,53 +1,51 @@
-# Building and Validating Debian Packages for Configura
+# Configura Release Engineering & Packaging Guide
 
-## Prerequisites
+## 1. CI/CD Architecture (`.github/workflows/`)
 
-- Go toolchain (`CGO_ENABLED=0` static cross-compilation)
-- Standard archive tools (`tar`, `gzip`, `ar` from binutils) or `dpkg-deb` (Debian/Ubuntu)
-- Optional: `lintian` (Debian/Ubuntu)
+- **`ci.yml` (`CI`)**: Runs on pull requests and pushes to `master`, `main`, `develop`, and `feat/**`. Uses read-only permissions (`contents: read`), checks `gofmt`, runs `go vet ./internal/configura/...`, `go test -race ./internal/configura/...`, `go test -count=1 ./...`, and builds Linux `amd64`/`arm64` binaries.
+- **`nightly.yml` (`Nightly Build & Prerelease`)**: Runs nightly at `02:00 UTC`, on pushes to `master`, and on manual `workflow_dispatch`. Builds inside `debian:bookworm` for `amd64` and `arm64`, validates `.deb` packages (`dpkg-deb`, `lintian`, and `dpkg -i` / `dpkg -r` / `dpkg -P`), and updates the rolling `nightly` GitHub prerelease (`<base>-nightly.<YYYYMMDD>.g<commit>`).
+- **`release.yml` (`Stable Release`)**: Triggered strictly by semantic version tags (`vX.Y.Z` or `vX.Y.Z-rc.N`) or manual `workflow_dispatch` with a validated tag. Builds, validates inside `debian:bookworm`, and publishes an immutable stable GitHub Release with generated release notes.
 
-## Build `.deb` Packages (`amd64` and `arm64`)
+## 2. Creating a Stable Release Tag
 
 ```bash
-./tools/build-deb.sh
+git tag -a v1.0.0 -m "Release v1.0.0"
+git push origin v1.0.0
 ```
 
-## Artifacts (`dist/`)
+## 3. Installing Configura
 
-- `dist/configura_<version>_amd64.deb`
-- `dist/configura_<version>_arm64.deb`
-- `dist/configura_<version>_linux_amd64.tar.gz`
-- `dist/configura_<version>_linux_arm64.tar.gz`
-- `dist/SHA256SUMS`
-
-## GitHub Release & External Installer
-
-Push a tag (`v0.1.0`) or trigger **Release Configura** (`.github/workflows/release.yaml`) via GitHub Actions `workflow_dispatch` to publish `.deb`, `.tar.gz`, `SHA256SUMS`, and `install.sh` to GitHub Releases.
-
-Install on an external Linux machine:
+### Stable Channel
 ```bash
-curl -fsSL https://raw.githubusercontent.com/zesakain/configura/master/install.sh | bash
-```
-Or non-root user install (`~/.local/bin/configura`):
-```bash
+# User-local install (~/.local/bin/configura, no root required)
 curl -fsSL https://raw.githubusercontent.com/zesakain/configura/master/install.sh | bash -s -- --user
+
+# System-wide install (Debian .deb or /usr/local/bin/configura)
+curl -fsSL https://raw.githubusercontent.com/zesakain/configura/master/install.sh | sudo bash -s -- --system
 ```
 
-## Installed Paths
-
-- `/usr/bin/configura`
-- `/usr/share/doc/configura/` (`copyright`, `changelog.Debian.gz`, `README.md`)
-- `/usr/share/man/man1/configura.1.gz`
-- `/usr/share/applications/configura.desktop`
-- `/usr/share/bash-completion/completions/configura`
-
-User state remains strictly per-user under `~/.config/configura/`, `~/.local/share/configura/`, and `~/.cache/configura/`.
-
-## Validation
-
-On Debian/Ubuntu:
+### Nightly Channel
 ```bash
-dpkg-deb --info dist/configura_<version>_amd64.deb
-dpkg-deb --contents dist/configura_<version>_amd64.deb
-lintian dist/configura_<version>_amd64.deb
+curl -fsSL https://raw.githubusercontent.com/zesakain/configura/master/install.sh | bash -s -- --nightly --user
 ```
+
+### Update & Uninstall
+```bash
+./update.sh
+./uninstall.sh          # preserves ~/.config/configura/ and ~/.local/share/configura/
+```
+
+### Installing a `.deb` Manually
+```bash
+sha256sum -c SHA256SUMS --ignore-missing
+sudo apt-get install ./configura_<version>_amd64.deb
+```
+
+## 4. Building & Validating Locally
+
+```bash
+./scripts/build.sh
+./scripts/package-deb.sh
+./scripts/validate-release.sh
+```
+Artifacts are written to `dist/` (never committed to git).
