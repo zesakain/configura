@@ -30,6 +30,8 @@ type DocsExplorerState struct {
 	selectedEnt   int
 	entScroll     int
 	previewLines  []string
+	parsedDoc     *docs.ParsedDocument
+	renderedLines []RenderedDocLine
 	previewScroll int
 	previewTitle  string
 	previewErr    string
@@ -132,6 +134,8 @@ func (de *DocsExplorerState) currentEntry() (docs.DocEntry, bool) {
 
 func (de *DocsExplorerState) loadPreview() {
 	de.previewLines = nil
+	de.parsedDoc = nil
+	de.renderedLines = nil
 	de.previewScroll = 0
 	de.previewErr = ""
 	de.previewTitle = ""
@@ -147,6 +151,8 @@ func (de *DocsExplorerState) loadPreview() {
 		return
 	}
 	de.previewLines = strings.Split(txt, "\n")
+	de.parsedDoc = docs.ParseDocument(txt, entry)
+	de.renderedLines = BuildRenderedDocLines(de.parsedDoc, CurrentDocRenderOptions())
 }
 
 // HandleEvent processes keyboard and mouse input while Documentation Explorer is active.
@@ -254,10 +260,87 @@ func (de *DocsExplorerState) HandleEvent(event tcell.Event) bool {
 			de.openCurrentEntry(true, true)
 		case 'd':
 			de.compareCurrentEntry()
+		case 'z':
+			de.toggleCodeFold()
+		case 'y':
+			de.copyCodeBlockToBuffer()
+		case 'p':
+			de.inspectDetectedProfile()
 		}
 		return true
 	}
 	return true
+}
+
+func (de *DocsExplorerState) activeCodeBlockIndex() int {
+	if de.parsedDoc == nil {
+		return -1
+	}
+	if de.previewScroll >= 0 && de.previewScroll < len(de.renderedLines) {
+		bi := de.renderedLines[de.previewScroll].BlockIdx
+		if bi >= 0 && bi < len(de.parsedDoc.Blocks) && de.parsedDoc.Blocks[bi].Kind == docs.BlockCode {
+			return bi
+		}
+	}
+	for i, b := range de.parsedDoc.Blocks {
+		if b.Kind == docs.BlockCode {
+			return i
+		}
+	}
+	return -1
+}
+
+func (de *DocsExplorerState) toggleCodeFold() {
+	opts := CurrentDocRenderOptions()
+	if !opts.CodeFolding || de.parsedDoc == nil {
+		return
+	}
+	bi := de.activeCodeBlockIndex()
+	if bi < 0 {
+		return
+	}
+	de.parsedDoc.Blocks[bi].Folded = !de.parsedDoc.Blocks[bi].Folded
+	de.renderedLines = BuildRenderedDocLines(de.parsedDoc, opts)
+}
+
+func (de *DocsExplorerState) copyCodeBlockToBuffer() {
+	if de.pane == nil || de.parsedDoc == nil {
+		return
+	}
+	bi := de.activeCodeBlockIndex()
+	if bi < 0 {
+		de.openCurrentEntry(false, false)
+		return
+	}
+	blk := de.parsedDoc.Blocks[bi]
+	name := "snippet"
+	if blk.Detected.ProfileID != "" {
+		name = "snippet-" + blk.Detected.ProfileID
+	}
+	buf := buffer.NewBufferFromString(strings.Join(blk.Lines, "\n")+"\n", name, buffer.BTDefault)
+	if blk.Detected.ProfileID != "" {
+		_ = buf.SetProfile(blk.Detected.ProfileID)
+	} else if blk.Detected.SyntaxName != "" && blk.Detected.SyntaxName != "default" {
+		buf.Settings["filetype"] = blk.Detected.SyntaxName
+		buf.UpdateRules()
+	}
+	de.pane.AddTab()
+	MainTab().CurPane().OpenBuffer(buf)
+	de.Close()
+}
+
+func (de *DocsExplorerState) inspectDetectedProfile() {
+	if InfoBar == nil || de.parsedDoc == nil {
+		return
+	}
+	bi := de.activeCodeBlockIndex()
+	if bi < 0 {
+		InfoBar.Message("No code block in current document")
+		return
+	}
+	det := de.parsedDoc.Blocks[bi].Detected
+	InfoBar.Message(fmt.Sprintf("Detected: profile=%q syntax=%q source=%s confidence=%d",
+		det.ProfileID, det.SyntaxName, det.Source, det.Confidence))
 }
 
 func (de *DocsExplorerState) handleMouse(mouse *tcell.EventMouse) bool {
@@ -532,6 +615,10 @@ func (de *DocsExplorerState) Display() {
 		}
 		if de.previewErr != "" {
 			drawClippedText(prevX, bodyY+1, prevW, "Cannot preview: "+de.previewErr, th.StyleWarning())
+		} else if len(de.renderedLines) > 0 {
+			for r := 0; r < bodyH-1 && de.previewScroll+r < len(de.renderedLines); r++ {
+				drawRenderedDocLine(prevX, bodyY+1+r, prevW, de.renderedLines[de.previewScroll+r])
+			}
 		} else {
 			for r := 0; r < bodyH-1 && de.previewScroll+r < len(de.previewLines); r++ {
 				drawClippedText(prevX, bodyY+1+r, prevW, de.previewLines[de.previewScroll+r], panelSt)
@@ -539,7 +626,7 @@ func (de *DocsExplorerState) Display() {
 		}
 	}
 
-	hint := " Enter:Open │ o:RefTab │ c:CopyNew │ v:Split │ d:Diff │ Tab:Cat │ /:Search │ r:Refresh │ Esc:Close "
+	hint := " Enter:Open │ o:RefTab │ c:Copy │ y:CopyBlock │ z:Fold │ v:Split │ d:Diff │ p:Profile │ Esc:Close "
 	drawClippedText(startX+2, startY+boxH-1, boxW-4, hint, headerSt)
 }
 
