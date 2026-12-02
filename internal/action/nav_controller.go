@@ -113,7 +113,7 @@ func (nc *NavControllerState) PrefixTimeout() time.Duration {
 	if v, ok := config.GetGlobalOption("configura.navtimeout").(float64); ok && v > 0 {
 		return time.Duration(v) * time.Millisecond
 	}
-	return 1500 * time.Millisecond
+	return 5000 * time.Millisecond
 }
 
 // CurrentFocus returns the active IDE component taking overlays into account.
@@ -165,6 +165,9 @@ func (nc *NavControllerState) SetFocus(target FocusTarget) {
 func (nc *NavControllerState) CancelPrefix() {
 	nc.PrefixActive = false
 	nc.PrefixStartedAt = time.Time{}
+	if InfoBar != nil {
+		InfoBar.Reset()
+	}
 }
 
 // StatusBanner returns the live hint displayed while waiting for the second prefix key.
@@ -265,6 +268,16 @@ func (nc *NavControllerState) handleSecondKey(ke *tcell.EventKey) bool {
 		keyStr = "n"
 	case tcell.KeyBacktab:
 		keyStr = "N"
+	case tcell.KeyCtrlE:
+		keyStr = "e"
+	case tcell.KeyCtrlB:
+		keyStr = "b"
+	case tcell.KeyCtrlP:
+		keyStr = "p"
+	case tcell.KeyCtrlD:
+		keyStr = "d"
+	case tcell.KeyCtrlO:
+		keyStr = "o"
 	case tcell.KeyCtrlK:
 		keyStr = "k"
 	default:

@@ -57,7 +57,7 @@ func TestNavControllerPrefixAndFocusTransitions(t *testing.T) {
 	// 6. Timeout expires prefix cleanly and passes next normal rune through
 	assert.True(t, nc.HandleEvent(tcell.NewEventKey(tcell.KeyCtrlK, 0, tcell.ModNone, "")))
 	assert.True(t, nc.PrefixActive)
-	now = now.Add(3 * time.Second)
+	now = now.Add(6 * time.Second)
 	assert.False(t, nc.HandleEvent(tcell.NewEventKey(tcell.KeyRune, 'a', tcell.ModNone, "")))
 	assert.False(t, nc.PrefixActive)
 

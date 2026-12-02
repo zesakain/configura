@@ -70,7 +70,7 @@ var defaultCommonSettings = map[string]any{
 	"configura.diagnostics":         true,
 	"configura.novnccompatibility":  "auto",
 	"configura.navprefix":           "Ctrl-k",
-	"configura.navtimeout":          float64(1500),
+	"configura.navtimeout":          float64(5000),
 	"cursorline":                    true,
 	"detectlimit":                   float64(100),
 	"diffgutter":                    false,
