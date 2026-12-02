@@ -43,7 +43,7 @@ func TestListByCategory(t *testing.T) {
 	groups := DefaultRegistry.ListByCategory()
 	require.Len(t, groups, len(CategoryOrder))
 	assert.Equal(t, CategoryNetworking, groups[0].Category)
-	assert.Len(t, groups[0].Profiles, 5)
+	assert.Len(t, groups[0].Profiles, 6)
 }
 
 func TestSearchProfiles(t *testing.T) {
@@ -52,7 +52,7 @@ func TestSearchProfiles(t *testing.T) {
 	assert.Equal(t, "openvpn", results[0].ID)
 
 	results = DefaultRegistry.Search("mail")
-	require.Len(t, results, 2)
+	require.Len(t, results, 3)
 }
 
 func TestDetectArbitraryFilenames(t *testing.T) {
@@ -168,31 +168,6 @@ func TestDetectArbitraryFilenames(t *testing.T) {
 			wantID: "nginx",
 		},
 		{
-			name:     "haproxy in custom file",
-			filename: "lb_cfg",
-			lines: []string{
-				"global",
-				"    daemon",
-				"frontend https_front",
-				"    bind *:443 ssl crt /etc/haproxy/certs/web-bundle.pem",
-				"    default_backend web_servers",
-				"backend web_servers",
-				"    balance roundrobin",
-			},
-			wantID: "haproxy",
-		},
-		{
-			name:     "ifupdown in interfaces",
-			filename: "interfaces",
-			lines: []string{
-				"auto ens18",
-				"iface ens18 inet static",
-				"    address 10.0.1.10/24",
-				"    gateway 10.0.1.254",
-			},
-			wantID: "ifupdown",
-		},
-		{
 			name:     "plain text returns nil",
 			filename: "notes.txt",
 			lines: []string{
@@ -200,6 +175,43 @@ func TestDetectArbitraryFilenames(t *testing.T) {
 				"Remember to check backups tomorrow",
 			},
 			wantID: "",
+		},
+		{
+			name:     "haproxy in arbitrary file",
+			filename: "proxy_cfg",
+			lines: []string{
+				"global",
+				"    daemon",
+				"defaults",
+				"    timeout connect 5000ms",
+				"frontend https_front",
+				"    default_backend web_servers",
+			},
+			wantID: "haproxy",
+		},
+		{
+			name:     "ifupdown interfaces",
+			filename: "net_backup",
+			lines: []string{
+				"auto ens18",
+				"iface ens18 inet static",
+				"    address 172.20.0.12/24",
+				"    gateway 200.200.200.1",
+				"    dns-nameservers 8.8.8.8",
+			},
+			wantID: "ifupdown",
+		},
+		{
+			name:     "openssl cnf",
+			filename: "ca_custom",
+			lines: []string{
+				"[req]",
+				"distinguished_name = dn",
+				"x509_extensions = v3_ca",
+				"[v3_ca]",
+				"basicConstraints = critical, CA:TRUE",
+			},
+			wantID: "openssl",
 		},
 	}
 
