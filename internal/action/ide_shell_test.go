@@ -57,3 +57,40 @@ func TestIDEShellFocusAndPanelSwitching(t *testing.T) {
 	assert.True(t, shell.HandleEvent(tcell.NewEventKey(tcell.KeyEsc, 0, tcell.ModNone, "")))
 	assert.Equal(t, layout.PanelEditor, shell.Config.Focus)
 }
+
+func TestIntelligenceTabShortcuts(t *testing.T) {
+	origShell := IDEShell
+	defer func() { IDEShell = origShell }()
+
+	IDEShell = NewIDEShell()
+	IDEShell.Config.ShowIntelligence = false
+	IDEShell.IntelTab = 0
+
+	var bp *BufPane
+	assert.True(t, bp.NextIntelligenceTab())
+	assert.True(t, IDEShell.Config.ShowIntelligence)
+	assert.Equal(t, 1, IDEShell.IntelTab)
+
+	assert.True(t, bp.NextIntelligenceTab())
+	assert.Equal(t, 2, IDEShell.IntelTab)
+
+	assert.True(t, bp.NextIntelligenceTab())
+	assert.Equal(t, 0, IDEShell.IntelTab)
+
+	assert.True(t, bp.PrevIntelligenceTab())
+	assert.Equal(t, 2, IDEShell.IntelTab)
+
+	assert.True(t, bp.IntelTabDocs())
+	assert.Equal(t, 1, IDEShell.IntelTab)
+
+	assert.True(t, bp.IntelTabComp())
+	assert.Equal(t, 0, IDEShell.IntelTab)
+
+	assert.True(t, bp.IntelTabProf())
+	assert.Equal(t, 2, IDEShell.IntelTab)
+
+	assert.True(t, bp.FocusIntelligence())
+	assert.Equal(t, layout.PanelIntelligence, IDEShell.Config.Focus)
+	assert.True(t, bp.FocusIntelligence())
+	assert.Equal(t, layout.PanelEditor, IDEShell.Config.Focus)
+}

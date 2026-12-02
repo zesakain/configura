@@ -341,7 +341,10 @@ func (s *IDEShellState) drawIntelligence(r layout.Region, th *theme.Theme, gl th
 		_, res := curBuf.CompleteAtCursor()
 		if len(res.Items) == 0 {
 			drawClippedText(ix+1, bodyY, iw-2, "No completions at cursor", th.StyleMuted())
-			drawClippedText(ix+1, bodyY+1, iw-2, "Press F5 / Ctrl+Space", th.StyleCyan())
+			drawClippedText(ix+1, bodyY+1, iw-2, "F5/Ctrl+Space: Complete", th.StyleCyan())
+			if bodyH >= 4 {
+				drawClippedText(ix+1, bodyY+3, iw-2, "Alt-h/l:Tab  Alt-i:Focus", th.StyleMuted())
+			}
 		} else {
 			for row := 0; row < bodyH && row < len(res.Items); row++ {
 				it := res.Items[row]
@@ -920,6 +923,52 @@ func (h *BufPane) ToggleIntelligence() bool {
 	}
 	return true
 }
+
+// FocusIntelligence opens the Intelligence Sidebar if hidden and toggles focus with the editor.
+func (h *BufPane) FocusIntelligence() bool {
+	if !IDEShell.Config.ShowIntelligence {
+		IDEShell.Config.ShowIntelligence = true
+		IDEShell.Config.Focus = layout.PanelIntelligence
+	} else if IDEShell.Config.Focus == layout.PanelIntelligence {
+		IDEShell.Config.Focus = layout.PanelEditor
+	} else {
+		IDEShell.Config.Focus = layout.PanelIntelligence
+	}
+	if Tabs != nil {
+		Tabs.Resize()
+	}
+	return true
+}
+
+func (h *BufPane) setIntelligenceTab(tab int) bool {
+	if !IDEShell.Config.ShowIntelligence {
+		IDEShell.Config.ShowIntelligence = true
+		if Tabs != nil {
+			Tabs.Resize()
+		}
+	}
+	IDEShell.IntelTab = ((tab % 3) + 3) % 3
+	return true
+}
+
+// NextIntelligenceTab cycles the Intelligence Sidebar tab forward (COMP -> DOCS -> PROF).
+func (h *BufPane) NextIntelligenceTab() bool {
+	return h.setIntelligenceTab(IDEShell.IntelTab + 1)
+}
+
+// PrevIntelligenceTab cycles the Intelligence Sidebar tab backward (COMP -> PROF -> DOCS).
+func (h *BufPane) PrevIntelligenceTab() bool {
+	return h.setIntelligenceTab(IDEShell.IntelTab - 1)
+}
+
+// IntelTabComp switches the Intelligence Sidebar to the Completion tab.
+func (h *BufPane) IntelTabComp() bool { return h.setIntelligenceTab(0) }
+
+// IntelTabDocs switches the Intelligence Sidebar to the Docs tab.
+func (h *BufPane) IntelTabDocs() bool { return h.setIntelligenceTab(1) }
+
+// IntelTabProf switches the Intelligence Sidebar to the Profile tab.
+func (h *BufPane) IntelTabProf() bool { return h.setIntelligenceTab(2) }
 
 // ToggleBottomPanel toggles the unified Bottom Panel.
 func (h *BufPane) ToggleBottomPanel() bool {
