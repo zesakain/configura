@@ -52,7 +52,7 @@ func TestSearchProfiles(t *testing.T) {
 	assert.Equal(t, "openvpn", results[0].ID)
 
 	results = DefaultRegistry.Search("mail")
-	require.Len(t, results, 3)
+	require.Len(t, results, 9)
 }
 
 func TestDetectArbitraryFilenames(t *testing.T) {

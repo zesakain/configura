@@ -1,0 +1,94 @@
+id: openldap
+name: OpenLDAP (slapd)
+category: directory
+versions:
+  - "2.5"
+  - "2.6"
+provenance:
+  source: Official OpenLDAP 2.6 Administrator's Guide
+  url: https://www.openldap.org/doc/admin26/
+  retrieved_date: "2026-12-02"
+  target_version: "2.6"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: slaptest
+  check_args: ["-f", "{file}"]
+  version_args: ["-V"]
+  uses_temp: true
+common_paths:
+  - /etc/openldap/slapd.conf
+  - /etc/ldap/slapd.d/cn=config.ldif
+directives:
+  - name: "dn:"
+    contexts: ["cn=config", "olcDatabase"]
+    arg_type: distinguished_name
+    required: true
+    description: Distinguished Name identifying the cn=config or directory entry.
+    example: "dn: olcDatabase={1}mdb,cn=config"
+    reference: slapd-config(5)
+  - name: "olcDatabase:"
+    contexts: ["cn=config"]
+    arg_type: rdn_index
+    description: Defines a database backend entry under cn=config (e.g. olcDatabase={1}mdb).
+    example: "dn: olcDatabase={1}mdb,cn=config"
+    related: ["olcSuffix:", "olcRootDN:", "olcAccess:"]
+    reference: slapd-config(5)
+  - name: "olcSuffix:"
+    contexts: ["olcDatabase"]
+    arg_type: dn
+    required: true
+    description: Specifies the naming context (base DN) served by this database.
+    example: "olcSuffix: dc=example,dc=com"
+    related: ["olcRootDN:"]
+    reference: slapd-config(5)
+  - name: "olcRootDN:"
+    contexts: ["olcDatabase"]
+    arg_type: dn
+    description: Distinguished Name of the administrative superuser for this database.
+    example: "olcRootDN: cn=admin,dc=example,dc=com"
+    related: ["olcRootPW:", "olcSuffix:"]
+    reference: slapd-config(5)
+  - name: "olcAccess:"
+    contexts: ["olcDatabase"]
+    arg_type: acl_rule
+    description: Defines ordered access control rules ({0}, {1}) governing read/write/auth permissions.
+    example: "olcAccess: {0}to attrs=userPassword by self write by anonymous auth by * none"
+    common_mistake: "Missing 'by anonymous auth' prevents users from binding against userPassword."
+    reference: slapd.access(5)
+  - name: "olcSyncRepl:"
+    contexts: ["olcDatabase"]
+    arg_type: syncrepl_spec
+    description: Configures Syncrepl replication consumer parameters (rid, provider, type, searchbase).
+    example: "olcSyncRepl: rid=001 provider=ldap://provider.example.com:389 type=refreshAndPersist"
+    reference: slapd-config(5)#olcSyncRepl
+  - name: "olcTLSCertificateFile:"
+    contexts: ["cn=config"]
+    arg_type: path
+    description: Path to the PEM-encoded TLS server certificate used by slapd for LDAPS/StartTLS.
+    example: "olcTLSCertificateFile: /etc/ssl/certs/ldap.crt"
+    related: ["olcTLSCertificateKeyFile:"]
+    reference: slapd-config(5)
+snippets:
+  - id: openldap-mdb-acl
+    label: OpenLDAP cn=config Password ACL
+    trigger: olc-acl
+    description: Standard cn=config LDIF snippet for userPassword ACL protection
+    body: |
+      dn: olcDatabase={1}mdb,cn=config
+      changetype: modify
+      replace: olcAccess
+      olcAccess: {0}to attrs=userPassword,shadowLastChange
+        by self write
+        by anonymous auth
+        by * none
+      olcAccess: {1}to *
+        by self write
+        by * read

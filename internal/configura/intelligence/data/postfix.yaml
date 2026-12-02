@@ -1,0 +1,95 @@
+id: postfix
+name: Postfix
+category: mail
+versions:
+  - "3.7"
+  - "3.9"
+provenance:
+  source: Official Postfix postconf(5) & postconf(1)
+  url: https://www.postfix.org/postconf.5.html
+  retrieved_date: "2026-12-02"
+  target_version: "3.7+"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: postfix
+  check_args: ["check"]
+  version_args: ["version"]
+  uses_temp: false
+common_paths:
+  - /etc/postfix/main.cf
+  - /etc/postfix/master.cf
+directives:
+  - name: myhostname
+    contexts: ["main.cf"]
+    arg_type: fqdn
+    required: true
+    description: Internet hostname of this mail system used in SMTP HELO/EHLO and headers.
+    example: "myhostname = mail.example.com"
+    related: ["mydomain", "myorigin"]
+    reference: postconf(5)#myhostname
+  - name: mynetworks
+    contexts: ["main.cf"]
+    arg_type: cidr_list
+    default: "127.0.0.0/8 [::1]/128"
+    description: Trusted client IP networks allowed to relay mail without SASL authentication.
+    example: "mynetworks = 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128"
+    common_mistake: "Adding 0.0.0.0/0 to mynetworks turns Postfix into an open mail relay."
+    reference: postconf(5)#mynetworks
+  - name: smtpd_tls_security_level
+    contexts: ["main.cf"]
+    arg_type: enum
+    default: "none"
+    accepted_values: ["none", "may", "encrypt", "dane", "dane-only"]
+    description: Opportunistic or mandatory TLS encryption level for the Postfix SMTP server.
+    example: "smtpd_tls_security_level = may"
+    reference: postconf(5)#smtpd_tls_security_level
+  - name: smtpd_sasl_type
+    contexts: ["main.cf"]
+    arg_type: enum
+    default: "cyrus"
+    accepted_values: ["cyrus", "dovecot"]
+    description: SASL plug-in type used by smtpd for SMTP authentication.
+    example: "smtpd_sasl_type = dovecot"
+    related: ["smtpd_sasl_path", "smtpd_sasl_auth_enable"]
+    reference: postconf(5)#smtpd_sasl_type
+  - name: smtpd_sasl_path
+    contexts: ["main.cf"]
+    arg_type: socket_path
+    description: Implementation-specific SASL authentication socket path (e.g. private/auth for Dovecot).
+    example: "smtpd_sasl_path = private/auth"
+    reference: postconf(5)#smtpd_sasl_path
+  - name: virtual_transport
+    contexts: ["main.cf"]
+    arg_type: transport
+    default: "virtual"
+    description: Default mail delivery transport for virtual mailbox domains (e.g. lmtp:unix:private/dovecot-lmtp).
+    example: "virtual_transport = lmtp:unix:private/dovecot-lmtp"
+    reference: postconf(5)#virtual_transport
+  - name: smtpd_milters
+    contexts: ["main.cf"]
+    arg_type: milter_list
+    description: Ordered list of milter applications (OpenDKIM, OpenDMARC, Rspamd) for incoming SMTP mail.
+    example: "smtpd_milters = unix:/run/opendkim/opendkim.sock, unix:/run/opendmarc/opendmarc.sock"
+    common_mistake: "OpenDKIM must precede OpenDMARC in smtpd_milters so Authentication-Results exist."
+    reference: postconf(5)#smtpd_milters
+snippets:
+  - id: postfix-dovecot-lmtp-sasl
+    label: Postfix + Dovecot LMTP & SASL
+    trigger: postfix-dovecot
+    description: Postfix main.cf integration with Dovecot SASL, LMTP, and OpenDKIM/OpenDMARC
+    body: |
+      myhostname = mail.example.com
+      smtpd_tls_security_level = may
+      smtpd_sasl_type = dovecot
+      smtpd_sasl_path = private/auth
+      smtpd_sasl_auth_enable = yes
+      virtual_transport = lmtp:unix:private/dovecot-lmtp
+      smtpd_milters = unix:/run/opendkim/opendkim.sock, unix:/run/opendmarc/opendmarc.sock

@@ -1,0 +1,69 @@
+id: stalwart
+name: Stalwart Mail Server
+category: mail
+versions:
+  - "0.8"
+  - "0.10"
+provenance:
+  source: Official Stalwart Mail Server Documentation
+  url: https://stalw.art/docs/
+  retrieved_date: "2026-12-02"
+  target_version: "0.10+"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: partial
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: partial
+validator:
+  executable: stalwart-cli
+  check_args: ["--help"]
+  version_args: ["--version"]
+  uses_temp: false
+common_paths:
+  - /opt/stalwart-mail/etc/config.toml
+directives:
+  - name: storage.data
+    contexts: ["storage"]
+    arg_type: string
+    required: true
+    description: Primary data store backend ID (e.g. rocksdb, postgresql, sqlite) for Stalwart dynamic configuration and mail.
+    example: 'data = "rocksdb"'
+    reference: configuration/storage/
+  - name: storage.directory
+    contexts: ["storage"]
+    arg_type: string
+    description: Directory backend ID used for accounts, groups, and domains.
+    example: 'directory = "internal"'
+    reference: configuration/directory/
+  - name: server.listener
+    contexts: ["server"]
+    arg_type: table
+    description: Defines network listeners for SMTP, Submission, IMAP, JMAP, and ManageSieve.
+    example: '[server.listener.smtp]'
+    reference: configuration/listeners/
+  - name: jmap
+    contexts: ["global"]
+    arg_type: table
+    description: JMAP (RFC 8620/8621) HTTP API endpoint and capability settings.
+    example: 'url = "https://mail.example.com"'
+    reference: jmap/
+snippets:
+  - id: stalwart-bootstrap-toml
+    label: Stalwart Bootstrap config.toml
+    trigger: stalwart-boot
+    description: Minimal Stalwart Mail Server TOML bootstrap configuration
+    body: |
+      [storage]
+      data = "rocksdb"
+      fts = "rocksdb"
+      blob = "rocksdb"
+      lookup = "rocksdb"
+      directory = "internal"
+
+      [store.rocksdb]
+      type = "rocksdb"
+      path = "/opt/stalwart-mail/data"

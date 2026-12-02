@@ -1,0 +1,75 @@
+id: sogo
+name: SOGo
+category: groupware
+versions:
+  - "5.10"
+provenance:
+  source: Official SOGo Installation & Configuration Guide
+  url: https://www.sogo.nu/support/documentation.html
+  retrieved_date: "2026-12-02"
+  target_version: "5.x"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: partial
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: partial
+validator:
+  executable: sogo-tool
+  check_args: ["--help"]
+  version_args: ["-v"]
+  uses_temp: false
+common_paths:
+  - /etc/sogo/sogo.conf
+directives:
+  - name: SOGoProfileURL
+    contexts: ["global"]
+    arg_type: sql_uri
+    required: true
+    description: Database connection URI for storing SOGo user preferences and profiles.
+    example: 'SOGoProfileURL = "postgresql://sogo:pass@localhost:5432/sogo/sogo_user_profile";'
+    reference: sogo.conf#SOGoProfileURL
+  - name: OCSFolderInfoURL
+    contexts: ["global"]
+    arg_type: sql_uri
+    required: true
+    description: Database connection URI for CalDAV/CardDAV folder metadata.
+    example: 'OCSFolderInfoURL = "postgresql://sogo:pass@localhost:5432/sogo/sogo_folder_info";'
+    reference: sogo.conf#OCSFolderInfoURL
+  - name: SOGoIMAPServer
+    contexts: ["global"]
+    arg_type: uri
+    required: true
+    description: IMAP server URI used by SOGo webmail.
+    example: 'SOGoIMAPServer = "imaps://localhost:993";'
+    reference: sogo.conf#SOGoIMAPServer
+  - name: SOGoSMTPServer
+    contexts: ["global"]
+    arg_type: uri
+    required: true
+    description: SMTP submission URI used by SOGo to send outgoing mail.
+    example: 'SOGoSMTPServer = "smtp://127.0.0.1:587";'
+    reference: sogo.conf#SOGoSMTPServer
+  - name: SOGoUserSources
+    contexts: ["global"]
+    arg_type: plist_array
+    required: true
+    description: GNUstep array of authentication/addressbook sources (sql or ldap).
+    example: "SOGoUserSources = ( { type = ldap; id = directory; } );"
+    reference: sogo.conf#SOGoUserSources
+snippets:
+  - id: sogo-base-plist
+    label: SOGo GNUstep plist Base
+    trigger: sogo-base
+    description: Minimal SOGo /etc/sogo/sogo.conf GNUstep dictionary
+    body: |
+      {
+        SOGoProfileURL = "postgresql://sogo:password@localhost:5432/sogo/sogo_user_profile";
+        OCSFolderInfoURL = "postgresql://sogo:password@localhost:5432/sogo/sogo_folder_info";
+        SOGoMailDomain = "example.com";
+        SOGoIMAPServer = "imaps://127.0.0.1:993";
+        SOGoSMTPServer = "smtp://127.0.0.1:587";
+      }

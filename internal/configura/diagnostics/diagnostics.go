@@ -74,6 +74,12 @@ func Analyze(profileID string, lines []string) []Diagnostic {
 		diags = analyzeNginx(lines)
 	case "wireguard":
 		diags = analyzeWireGuard(lines)
+	case "sieve":
+		diags = analyzeSieve(lines)
+	case "ldif":
+		diags = analyzeLDIF(lines)
+	case "roundcube":
+		diags = analyzeRoundcube(lines)
 	}
 	if sk, ok := intelligence.DefaultCatalog.Get(id); ok {
 		kDiags := intelligence.AnalyzeKnowledge(sk, lines, intelligence.DefaultCatalog.TargetVersion(id))
@@ -444,4 +450,92 @@ func findWordIndex(line, word string) int {
 
 func isIdentChar(b byte) bool {
 	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' || b == '-'
+}
+
+var sieveRequireRe = regexp.MustCompile(`"([a-zA-Z0-9_-]+)"`)
+var roundcubeDesKeyRe = regexp.MustCompile(`\$config\[['"]des_key['"]\]\s*=\s*['"]([^'"]*)['"]`)
+
+func analyzeSieve(lines []string) []Diagnostic {
+	diags := checkBraceBalance(lines, "sieve")
+	declared := make(map[string]bool)
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "/*") {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "require ") {
+			for _, m := range sieveRequireRe.FindAllStringSubmatch(trimmed, -1) {
+				declared[m[1]] = true
+			}
+			continue
+		}
+		for _, ext := range []string{"fileinto", "reject"} {
+			if idx := findWordIndex(trimmed, ext); idx >= 0 && !declared[ext] {
+				diags = append(diags, Diagnostic{
+					Line:     i,
+					Column:   strings.Index(line, ext),
+					EndCol:   strings.Index(line, ext) + len(ext),
+					Severity: SeverityError,
+					Code:     "sieve-missing-require",
+					Message:  fmt.Sprintf("Sieve extension %q used without prior require [\"%s\"];", ext, ext),
+					Source:   "sieve",
+				})
+			}
+		}
+	}
+	return diags
+}
+
+func analyzeLDIF(lines []string) []Diagnostic {
+	var diags []Diagnostic
+	inRecord := false
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			inRecord = false
+			continue
+		}
+		if strings.HasPrefix(trimmed, "#") || strings.HasPrefix(line, " ") || trimmed == "-" {
+			continue
+		}
+		if !inRecord {
+			inRecord = true
+			if !strings.HasPrefix(strings.ToLower(trimmed), "dn:") && !strings.HasPrefix(strings.ToLower(trimmed), "version:") {
+				diags = append(diags, Diagnostic{
+					Line:     i,
+					Column:   0,
+					EndCol:   len(trimmed),
+					Severity: SeverityError,
+					Code:     "ldif-missing-dn",
+					Message:  "LDIF record must begin with a 'dn:' attribute",
+					Source:   "ldif",
+				})
+			}
+		}
+	}
+	return diags
+}
+
+func analyzeRoundcube(lines []string) []Diagnostic {
+	var diags []Diagnostic
+	for i, line := range lines {
+		if m := roundcubeDesKeyRe.FindStringSubmatch(line); len(m) == 2 {
+			if len(m[1]) != 24 {
+				col := strings.Index(line, m[1])
+				if col < 0 {
+					col = 0
+				}
+				diags = append(diags, Diagnostic{
+					Line:     i,
+					Column:   col,
+					EndCol:   col + len(m[1]),
+					Severity: SeverityWarning,
+					Code:     "roundcube-des-key-length",
+					Message:  fmt.Sprintf("Roundcube des_key should be exactly 24 characters (got %d)", len(m[1])),
+					Source:   "roundcube",
+				})
+			}
+		}
+	}
+	return diags
 }

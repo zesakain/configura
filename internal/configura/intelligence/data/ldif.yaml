@@ -1,0 +1,77 @@
+id: ldif
+name: LDIF (RFC 2849)
+category: directory
+versions:
+  - "RFC 2849"
+provenance:
+  source: IETF RFC 2849 & OpenLDAP LDIF(5)
+  url: https://www.openldap.org/doc/admin26/
+  retrieved_date: "2026-12-02"
+  target_version: "RFC 2849"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: ldapadd
+  check_args: ["-n", "-f", "{file}"]
+  version_args: ["-VV"]
+  uses_temp: true
+common_paths:
+  - "*.ldif"
+directives:
+  - name: "dn:"
+    contexts: ["entry"]
+    arg_type: distinguished_name
+    required: true
+    description: Distinguished Name identifying the directory entry; must be the first attribute of each record.
+    example: "dn: uid=jdoe,ou=People,dc=example,dc=com"
+    common_mistake: "Missing blank line between LDIF entries causes ldapadd/ldapmodify to fail."
+    reference: ldif(5)
+  - name: "objectClass:"
+    contexts: ["entry"]
+    arg_type: oid_or_name
+    required: true
+    description: Declares structural or auxiliary LDAP object classes governing allowed attributes.
+    example: "objectClass: inetOrgPerson"
+    reference: ldif(5)
+  - name: "changetype:"
+    contexts: ["entry"]
+    arg_type: enum
+    accepted_values: ["add", "modify", "delete", "modrdn"]
+    description: Specifies the LDAP modification operation for an LDIF change record.
+    example: "changetype: modify"
+    related: ["replace:", "add:", "delete:"]
+    reference: ldif(5)
+  - name: "replace:"
+    contexts: ["modify"]
+    arg_type: attribute_name
+    description: Replaces all values of the named attribute inside a changetype modify block.
+    example: "replace: mail"
+    reference: ldif(5)
+  - name: "add:"
+    contexts: ["modify"]
+    arg_type: attribute_name
+    description: Adds attribute values inside a changetype modify block.
+    example: "add: memberUid"
+    reference: ldif(5)
+snippets:
+  - id: ldif-person-entry
+    label: LDIF inetOrgPerson Entry
+    trigger: ldif-user
+    description: Standard RFC 2849 inetOrgPerson directory entry
+    body: |
+      dn: uid=alice,ou=People,dc=example,dc=com
+      objectClass: top
+      objectClass: person
+      objectClass: organizationalPerson
+      objectClass: inetOrgPerson
+      uid: alice
+      cn: Alice Example
+      sn: Example
+      mail: alice@example.com

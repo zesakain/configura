@@ -1,0 +1,91 @@
+id: dovecot
+name: Dovecot
+category: mail
+versions:
+  - "2.3"
+  - "2.4"
+provenance:
+  source: Official Dovecot CE Documentation
+  url: https://doc.dovecot.org/latest/
+  retrieved_date: "2026-12-02"
+  target_version: "2.3+"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: doveconf
+  check_args: ["-n"]
+  version_args: ["--version"]
+  uses_temp: false
+common_paths:
+  - /etc/dovecot/dovecot.conf
+  - /etc/dovecot/conf.d/10-mail.conf
+  - /etc/dovecot/conf.d/10-auth.conf
+  - /etc/dovecot/conf.d/10-master.conf
+  - /etc/dovecot/conf.d/90-sieve.conf
+directives:
+  - name: protocols
+    contexts: ["global"]
+    arg_type: protocol_list
+    description: Enabled Dovecot mail protocols (imap, pop3, lmtp, sieve).
+    example: "protocols = imap lmtp sieve"
+    reference: quick_configuration.html
+  - name: mail_location
+    contexts: ["global"]
+    arg_type: location_spec
+    description: Storage format and filesystem path for user mailboxes (maildir, sdbox, mbox).
+    example: "mail_location = maildir:~/Maildir"
+    related: ["namespace"]
+    reference: core/config/mail_location.html
+  - name: passdb
+    contexts: ["global"]
+    arg_type: block
+    description: Password database block verifying user credentials (ldap, sql, passwd-file, pam).
+    example: "passdb {\n  driver = passwd-file\n  args = scheme=CRYPT /etc/dovecot/users\n}"
+    related: ["userdb"]
+    reference: core/config/auth/databases/
+  - name: userdb
+    contexts: ["global"]
+    arg_type: block
+    description: User database block resolving UID, GID, home directory, and quota overrides.
+    example: "userdb {\n  driver = static\n  args = uid=vmail gid=vmail home=/var/mail/vhosts/%d/%n\n}"
+    related: ["passdb"]
+    reference: core/config/auth/databases/
+  - name: ssl
+    contexts: ["global"]
+    arg_type: enum
+    default: "yes"
+    accepted_values: ["yes", "no", "required"]
+    description: Controls whether SSL/TLS is enabled or required for plaintext authentication.
+    example: "ssl = required"
+    related: ["ssl_cert", "ssl_key"]
+    reference: core/config/ssl.html
+  - name: mail_plugins
+    contexts: ["protocol", "global"]
+    arg_type: plugin_list
+    description: Space-separated list of active Dovecot plugins (e.g. sieve, quota, imap_sieve).
+    example: "mail_plugins = $mail_plugins sieve"
+    reference: core/plugins/
+snippets:
+  - id: dovecot-lmtp-sieve
+    label: Dovecot LMTP + Pigeonhole Sieve
+    trigger: dovecot-lmtp
+    description: Dovecot LMTP Unix socket for Postfix and Pigeonhole Sieve plugin
+    body: |
+      service lmtp {
+        unix_listener /var/spool/postfix/private/dovecot-lmtp {
+          mode = 0600
+          user = postfix
+          group = postfix
+        }
+      }
+
+      protocol lmtp {
+        mail_plugins = $mail_plugins sieve
+      }

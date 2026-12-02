@@ -13,6 +13,8 @@ func TestAll15FirstClassPacksLoaded(t *testing.T) {
 		"nginx", "nftables", "openssh", "systemd", "haproxy",
 		"wireguard", "bind9", "unbound", "openvpn", "iptables",
 		"docker-compose", "networkmanager", "postgresql", "ansible", "terraform",
+		"openldap", "ldif", "postfix", "dovecot", "sieve",
+		"roundcube", "rspamd", "opendkim", "opendmarc", "sogo", "stalwart",
 	}
 	for _, id := range expected {
 		sk, ok := DefaultCatalog.Get(id)

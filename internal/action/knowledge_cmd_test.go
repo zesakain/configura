@@ -14,7 +14,7 @@ func TestKnowledgeCommandHelpers(t *testing.T) {
 	assert.Contains(t, sources, "https://")
 
 	verify := formatKnowledgeVerify()
-	assert.Contains(t, verify, "Loaded packs: 15")
+	assert.Contains(t, verify, "Loaded packs: 26")
 	assert.Contains(t, verify, "PASS")
 
 	search := formatKnowledgeSearch("listen")

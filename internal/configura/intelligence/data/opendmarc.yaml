@@ -1,0 +1,74 @@
+id: opendmarc
+name: OpenDMARC
+category: mail
+versions:
+  - "1.4"
+provenance:
+  source: Official OpenDMARC opendmarc.conf(5) Manual
+  url: https://manpages.debian.org/unstable/opendmarc/opendmarc.conf.5.en.html
+  retrieved_date: "2026-12-02"
+  target_version: "1.4"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: opendmarc
+  check_args: ["-n", "-c", "{file}"]
+  version_args: ["-V"]
+  uses_temp: true
+common_paths:
+  - /etc/opendmarc.conf
+directives:
+  - name: AuthservID
+    contexts: ["global"]
+    arg_type: string
+    default: "HOSTNAME"
+    description: Authentication service identifier placed in Authentication-Results headers.
+    example: "AuthservID HOSTNAME"
+    reference: opendmarc.conf(5)#AuthservID
+  - name: Socket
+    contexts: ["global"]
+    arg_type: milter_socket
+    required: true
+    description: Unix domain or inet socket where OpenDMARC listens for MTA milter connections.
+    example: "Socket local:/run/opendmarc/opendmarc.sock"
+    reference: opendmarc.conf(5)#Socket
+  - name: RejectFailures
+    contexts: ["global"]
+    arg_type: boolean
+    default: "false"
+    accepted_values: ["true", "false"]
+    description: Rejects messages that fail DMARC when the sender domain publishes p=reject.
+    example: "RejectFailures true"
+    reference: opendmarc.conf(5)#RejectFailures
+  - name: IgnoreAuthenticatedClients
+    contexts: ["global"]
+    arg_type: boolean
+    default: "false"
+    accepted_values: ["true", "false"]
+    description: Skips DMARC checks for mail submitted by SMTP-authenticated clients.
+    example: "IgnoreAuthenticatedClients true"
+    reference: opendmarc.conf(5)#IgnoreAuthenticatedClients
+  - name: HistoryFile
+    contexts: ["global"]
+    arg_type: path
+    description: Path to history file recording DMARC evaluation results for aggregate reporting.
+    example: "HistoryFile /var/run/opendmarc/opendmarc.dat"
+    reference: opendmarc.conf(5)#HistoryFile
+snippets:
+  - id: opendmarc-milter-base
+    label: OpenDMARC Milter Config
+    trigger: opendmarc-base
+    description: Standard OpenDMARC milter configuration for Postfix
+    body: |
+      AuthservID HOSTNAME
+      Socket local:/run/opendmarc/opendmarc.sock
+      IgnoreAuthenticatedClients true
+      RejectFailures false
+      HistoryFile /var/run/opendmarc/opendmarc.dat

@@ -67,4 +67,22 @@ func TestAnalyzeProfiles(t *testing.T) {
 		require.Len(t, diags, 1)
 		assert.Equal(t, "wg-unknown-key", diags[0].Code)
 	})
+
+	t.Run("sieve missing require for fileinto", func(t *testing.T) {
+		diags := Analyze("sieve", []string{`if header :is "X-Spam" "YES" {`, `  fileinto "Junk";`, `}`})
+		require.Len(t, diags, 1)
+		assert.Equal(t, "sieve-missing-require", diags[0].Code)
+	})
+
+	t.Run("ldif missing dn at start of entry", func(t *testing.T) {
+		diags := Analyze("ldif", []string{"objectClass: person", "cn: Alice"})
+		require.Len(t, diags, 1)
+		assert.Equal(t, "ldif-missing-dn", diags[0].Code)
+	})
+
+	t.Run("roundcube des_key length warning", func(t *testing.T) {
+		diags := Analyze("roundcube", []string{"$config['des_key'] = 'too-short';"})
+		require.Len(t, diags, 1)
+		assert.Equal(t, "roundcube-des-key-length", diags[0].Code)
+	})
 }

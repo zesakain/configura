@@ -1,0 +1,82 @@
+id: roundcube
+name: Roundcube Webmail
+category: mail
+versions:
+  - "1.5"
+  - "1.6"
+provenance:
+  source: Official Roundcube Webmail defaults.inc.php
+  url: https://github.com/roundcube/roundcubemail/blob/master/config/defaults.inc.php
+  retrieved_date: "2026-12-02"
+  target_version: "1.6"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: php
+  check_args: ["-l", "{file}"]
+  version_args: ["-v"]
+  uses_temp: true
+common_paths:
+  - /etc/roundcube/config.inc.php
+  - config/config.inc.php
+directives:
+  - name: "$config['db_dsnw']"
+    contexts: ["global"]
+    arg_type: dsn_string
+    required: true
+    description: Database Source Name for read/write operations (mysql, pgsql, sqlite).
+    example: "$config['db_dsnw'] = 'pgsql://roundcube:pass@localhost/roundcubemail';"
+    reference: defaults.inc.php#db_dsnw
+  - name: "$config['imap_host']"
+    contexts: ["global"]
+    arg_type: uri_or_array
+    required: true
+    description: IMAP server URI (ssl://host:993 or tls://host:143).
+    example: "$config['imap_host'] = 'ssl://mail.example.com:993';"
+    related: ["$config['smtp_host']"]
+    reference: defaults.inc.php#imap_host
+  - name: "$config['smtp_host']"
+    contexts: ["global"]
+    arg_type: uri_or_array
+    required: true
+    description: SMTP submission server URI (tls://host:587 or ssl://host:465).
+    example: "$config['smtp_host'] = 'tls://mail.example.com:587';"
+    related: ["$config['smtp_user']", "$config['smtp_pass']"]
+    reference: defaults.inc.php#smtp_host
+  - name: "$config['des_key']"
+    contexts: ["global"]
+    arg_type: secret_24char
+    required: true
+    description: 24-character encryption key for session IMAP credentials.
+    example: "$config['des_key'] = 'rcmail-!24ByteDESkey*Str';"
+    common_mistake: "des_key MUST be exactly 24 characters long."
+    reference: defaults.inc.php#des_key
+  - name: "$config['plugins']"
+    contexts: ["global"]
+    arg_type: php_array
+    description: Array of enabled Roundcube plugins (e.g. archive, zipdownload, managesieve).
+    example: "$config['plugins'] = ['archive', 'zipdownload', 'managesieve'];"
+    reference: defaults.inc.php#plugins
+snippets:
+  - id: roundcube-base-config
+    label: Roundcube config.inc.php Base
+    trigger: rc-config
+    description: Minimal secure Roundcube config.inc.php with TLS IMAP/SMTP and 24-byte des_key
+    security_note: Replace des_key with 24 random bytes (openssl rand -base64 18).
+    body: |
+      <?php
+      $config = [];
+      $config['db_dsnw'] = 'mysql://roundcube:password@localhost/roundcubemail';
+      $config['imap_host'] = 'ssl://mail.example.com:993';
+      $config['smtp_host'] = 'tls://mail.example.com:587';
+      $config['smtp_user'] = '%u';
+      $config['smtp_pass'] = '%p';
+      $config['des_key'] = 'rcmail-!24ByteDESkey*Str';
+      $config['plugins'] = ['archive', 'zipdownload', 'managesieve'];

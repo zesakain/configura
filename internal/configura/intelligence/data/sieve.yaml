@@ -1,0 +1,87 @@
+id: sieve
+name: Sieve (RFC 5228 / Pigeonhole)
+category: mail
+versions:
+  - "RFC 5228"
+  - "Pigeonhole 0.5"
+provenance:
+  source: IETF RFC 5228 & Dovecot Pigeonhole Documentation
+  url: https://doc.dovecot.org/latest/core/plugins/sieve.html
+  retrieved_date: "2026-12-02"
+  target_version: "RFC 5228"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: sievec
+  check_args: ["{file}"]
+  version_args: ["-V"]
+  uses_temp: true
+common_paths:
+  - "*.sieve"
+  - ~/.dovecot.sieve
+directives:
+  - name: require
+    contexts: ["global"]
+    arg_type: capability_list
+    description: Declares Sieve extensions (fileinto, reject, vacation, imap4flags, copy) before use.
+    example: 'require ["fileinto", "reject"];'
+    common_mistake: "Using fileinto or reject without declaring them in require[] causes compile failure."
+    reference: RFC 5228#3.2
+  - name: fileinto
+    contexts: ["global", "if"]
+    arg_type: mailbox_string
+    description: Delivers the message into the specified mailbox folder (requires fileinto extension).
+    example: 'fileinto "Junk";'
+    related: ["require", "stop"]
+    reference: RFC 5228#4.1
+  - name: redirect
+    contexts: ["global", "if"]
+    arg_type: email_address
+    description: Forwards the message to another email address; does not cancel implicit keep unless stopped.
+    example: 'redirect "archive@example.com";'
+    related: ["stop", "discard"]
+    reference: RFC 5228#4.2
+  - name: keep
+    contexts: ["global", "if"]
+    arg_type: statement
+    description: Explicitly files the message into the default INBOX.
+    example: "keep;"
+    reference: RFC 5228#4.3
+  - name: discard
+    contexts: ["global", "if"]
+    arg_type: statement
+    description: Silently drops the message without sending an error bounce and cancels implicit keep.
+    example: "discard;"
+    reference: RFC 5228#4.4
+  - name: reject
+    contexts: ["global", "if"]
+    arg_type: reason_string
+    description: Refuses delivery with an MDN bounce message (requires reject extension, RFC 5429).
+    example: 'reject "Message rejected by policy.";'
+    related: ["require"]
+    reference: RFC 5429
+  - name: stop
+    contexts: ["global", "if"]
+    arg_type: statement
+    description: Immediately halts Sieve script evaluation for the current message.
+    example: "stop;"
+    reference: RFC 5228#3.3
+snippets:
+  - id: sieve-spam-filter
+    label: Sieve Spam Folder Filter
+    trigger: sieve-spam
+    description: Standard RFC 5228 Sieve script filing tagged spam into Junk
+    body: |
+      require ["fileinto"];
+
+      if header :is "X-Spam-Flag" "YES" {
+          fileinto "Junk";
+          stop;
+      }

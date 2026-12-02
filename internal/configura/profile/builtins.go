@@ -141,6 +141,83 @@ func registerBuiltinProfiles(r *Registry) {
 				{Pattern: mustRe(`(?m)^\s*!include(_try)?\s+`), Weight: 12},
 			},
 		},
+		{
+			ID:           "sieve",
+			Aliases:      []string{"pigeonhole"},
+			Name:         "Sieve",
+			Category:     CategoryMail,
+			Description:  "Sieve (RFC 5228) & Dovecot Pigeonhole mail filtering scripts",
+			SyntaxFile:   "ini",
+			Capabilities: []Capability{CapDetection, CapSyntax, CapCompletion, CapDiagnostics, CapDocumentation, CapValidation},
+			FilePatterns: []string{"*.sieve", ".dovecot.sieve"},
+			Heuristics: []Heuristic{
+				{Pattern: mustRe(`(?m)^\s*require\s+\[`), Weight: 20},
+				{Pattern: mustRe(`(?m)^\s*(fileinto|redirect|reject|discard|keep|stop)\b`), Weight: 16},
+				{Pattern: mustRe(`(?m)^\s*if\s+(header|address|envelope|size)\s+`), Weight: 16},
+			},
+		},
+		{
+			ID:           "rspamd",
+			Name:         "Rspamd",
+			Category:     CategoryMail,
+			Description:  "Rspamd UCL antispam & email security configuration",
+			SyntaxFile:   "nginx",
+			Capabilities: []Capability{CapDetection, CapSyntax, CapCompletion, CapDocumentation, CapValidation},
+			FilePatterns: []string{"rspamd.conf"},
+			Heuristics: []Heuristic{
+				{Pattern: mustRe(`(?m)^\s*\.include(\(.*\))?\s+`), Weight: 20},
+				{Pattern: mustRe(`(?m)^\s*(reject|add_header|greylist)\s*=\s*\d+(\.\d+)?;`), Weight: 16},
+			},
+		},
+		{
+			ID:           "opendkim",
+			Name:         "OpenDKIM",
+			Category:     CategoryMail,
+			Description:  "OpenDKIM milter signing & verification configuration",
+			SyntaxFile:   "ini",
+			Capabilities: []Capability{CapDetection, CapSyntax, CapCompletion, CapDocumentation, CapValidation},
+			FilePatterns: []string{"opendkim.conf"},
+			Heuristics: []Heuristic{
+				{Pattern: mustRe(`(?m)^\s*(Canonicalization|KeyTable|SigningTable|InternalHosts|ExternalIgnoreList)\s+`), Weight: 20},
+			},
+		},
+		{
+			ID:           "opendmarc",
+			Name:         "OpenDMARC",
+			Category:     CategoryMail,
+			Description:  "OpenDMARC milter DMARC policy enforcement configuration",
+			SyntaxFile:   "ini",
+			Capabilities: []Capability{CapDetection, CapSyntax, CapCompletion, CapDocumentation, CapValidation},
+			FilePatterns: []string{"opendmarc.conf"},
+			Heuristics: []Heuristic{
+				{Pattern: mustRe(`(?m)^\s*(AuthservID|RejectFailures|IgnoreAuthenticatedClients|HistoryFile)\s+`), Weight: 20},
+			},
+		},
+		{
+			ID:           "sogo",
+			Name:         "SOGo",
+			Category:     CategoryMail,
+			Description:  "SOGo groupware GNUstep plist configuration (sogo.conf)",
+			SyntaxFile:   "ini",
+			Capabilities: []Capability{CapDetection, CapSyntax, CapCompletion, CapDocumentation},
+			FilePatterns: []string{"sogo.conf"},
+			Heuristics: []Heuristic{
+				{Pattern: mustRe(`(?m)^\s*(SOGoProfileURL|OCSFolderInfoURL|SOGoIMAPServer|SOGoSMTPServer|SOGoUserSources)\s*=`), Weight: 20},
+			},
+		},
+		{
+			ID:           "stalwart",
+			Name:         "Stalwart Mail Server",
+			Category:     CategoryMail,
+			Description:  "Stalwart unified SMTP/IMAP/JMAP server bootstrap config.toml",
+			SyntaxFile:   "toml",
+			Capabilities: []Capability{CapDetection, CapSyntax, CapCompletion, CapDocumentation},
+			FilePatterns: []string{"stalwart*.toml"},
+			Heuristics: []Heuristic{
+				{Pattern: mustRe(`(?m)^\[(storage|store\.rocksdb|server\.listener|jmap)\b`), Weight: 18},
+				{Pattern: mustRe(`(?m)^\s*directory\s*=\s*"internal"`), Weight: 14},
+			},
+		},
 
 		// DIRECTORY
 		{

@@ -1,0 +1,83 @@
+id: opendkim
+name: OpenDKIM
+category: mail
+versions:
+  - "2.11"
+provenance:
+  source: Official OpenDKIM opendkim.conf(5) Manual
+  url: http://www.opendkim.org/opendkim.conf.5.html
+  retrieved_date: "2026-12-02"
+  target_version: "2.11"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: opendkim
+  check_args: ["-n", "-x", "{file}"]
+  version_args: ["-V"]
+  uses_temp: true
+common_paths:
+  - /etc/opendkim.conf
+directives:
+  - name: Mode
+    contexts: ["global"]
+    arg_type: enum
+    default: "v"
+    accepted_values: ["s", "v", "sv"]
+    description: Operating mode (s=sign, v=verify, sv=sign and verify).
+    example: "Mode sv"
+    reference: opendkim.conf(5)#Mode
+  - name: Canonicalization
+    contexts: ["global"]
+    arg_type: enum
+    default: "simple/simple"
+    accepted_values: ["relaxed/relaxed", "relaxed/simple", "simple/relaxed", "simple/simple"]
+    description: Header/body canonicalization algorithms used when signing and verifying.
+    example: "Canonicalization relaxed/relaxed"
+    reference: opendkim.conf(5)#Canonicalization
+  - name: Socket
+    contexts: ["global"]
+    arg_type: milter_socket
+    required: true
+    description: Unix domain or inet socket where OpenDKIM listens for MTA milter connections.
+    example: "Socket local:/run/opendkim/opendkim.sock"
+    reference: opendkim.conf(5)#Socket
+  - name: KeyTable
+    contexts: ["global"]
+    arg_type: dataset_path
+    description: Maps key names to domain, selector, and private key file paths for multi-domain signing.
+    example: "KeyTable /etc/opendkim/KeyTable"
+    related: ["SigningTable"]
+    reference: opendkim.conf(5)#KeyTable
+  - name: SigningTable
+    contexts: ["global"]
+    arg_type: dataset_path
+    description: Maps sender addresses/domains to keys defined in KeyTable.
+    example: "SigningTable refile:/etc/opendkim/SigningTable"
+    related: ["KeyTable"]
+    reference: opendkim.conf(5)#SigningTable
+  - name: InternalHosts
+    contexts: ["global"]
+    arg_type: dataset_path
+    description: List of internal hosts/CIDRs whose mail is signed rather than verified.
+    example: "InternalHosts /etc/opendkim/TrustedHosts"
+    reference: opendkim.conf(5)#InternalHosts
+snippets:
+  - id: opendkim-milter-base
+    label: OpenDKIM Multi-Domain Config
+    trigger: opendkim-base
+    description: Standard OpenDKIM milter configuration for Postfix
+    body: |
+      Mode                    sv
+      Canonicalization        relaxed/relaxed
+      UserID                  opendkim:opendkim
+      Socket                  local:/run/opendkim/opendkim.sock
+      KeyTable                /etc/opendkim/KeyTable
+      SigningTable            refile:/etc/opendkim/SigningTable
+      InternalHosts           /etc/opendkim/TrustedHosts

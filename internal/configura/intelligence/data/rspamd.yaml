@@ -1,0 +1,74 @@
+id: rspamd
+name: Rspamd (UCL)
+category: mail
+versions:
+  - "3.8"
+  - "3.9"
+provenance:
+  source: Official Rspamd UCL & Configuration Documentation
+  url: https://rspamd.com/doc/configuration/
+  retrieved_date: "2026-12-02"
+  target_version: "3.8+"
+coverage:
+  detection: complete
+  syntax: complete
+  completion: good
+  diagnostics: good
+  correction: partial
+  snippets: good
+  documentation: good
+  validation: good
+validator:
+  executable: rspamadm
+  check_args: ["configtest", "-c", "{file}"]
+  version_args: ["--version"]
+  uses_temp: true
+common_paths:
+  - /etc/rspamd/rspamd.conf
+  - /etc/rspamd/local.d/*.conf
+  - /etc/rspamd/override.d/*.conf
+directives:
+  - name: ".include"
+    contexts: ["global"]
+    arg_type: ucl_include
+    description: Includes another UCL configuration file (supports try=true, priority, duplicate=merge).
+    example: '.include(try=true, priority=1, duplicate=merge) "$LOCAL_CONFDIR/local.d/actions.conf"'
+    reference: configuration/ucl.html
+  - name: enabled
+    contexts: ["local.d", "module"]
+    arg_type: boolean
+    default: "true"
+    accepted_values: ["true", "false"]
+    description: Enables or disables a Rspamd module in local.d/*.conf.
+    example: "enabled = true;"
+    common_mistake: "Do not wrap settings in the top-level section block inside local.d/*.conf."
+    reference: configuration/
+  - name: servers
+    contexts: ["redis"]
+    arg_type: host_port
+    description: Redis server endpoint used by Rspamd bayes, greylist, and ratelimit modules.
+    example: 'servers = "127.0.0.1:6379";'
+    reference: configuration/redis.html
+  - name: reject
+    contexts: ["actions"]
+    arg_type: float
+    default: "15.0"
+    description: Spam score threshold at which Rspamd recommends rejecting the message.
+    example: "reject = 15;"
+    reference: configuration/metrics.html
+  - name: add_header
+    contexts: ["actions"]
+    arg_type: float
+    default: "6.0"
+    description: Spam score threshold at which Rspamd recommends adding X-Spam headers.
+    example: "add_header = 6;"
+    reference: configuration/metrics.html
+snippets:
+  - id: rspamd-local-actions
+    label: Rspamd local.d/actions.conf
+    trigger: rspamd-actions
+    description: Additive local.d/actions.conf thresholds without top-level wrapper
+    body: |
+      reject = 15;
+      add_header = 6;
+      greylist = 4;
