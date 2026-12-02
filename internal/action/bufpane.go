@@ -464,6 +464,11 @@ func (h *BufPane) HandleEvent(event tcell.Event) {
 		done := h.DoKeyEvent(ke)
 		if !done && e.Key() == tcell.KeyRune {
 			h.DoRuneInsert(e.Rune())
+			h.onInlineEdit(e.Rune())
+		} else if e.Key() == tcell.KeyBackspace || e.Key() == tcell.KeyBackspace2 {
+			if CompletionPopup.Active {
+				CompletionPopup.RefreshAfterEdit(h)
+			}
 		}
 	case *tcell.EventMouse:
 		if e.Buttons() != tcell.ButtonNone {
@@ -647,6 +652,54 @@ func (h *BufPane) DoRuneInsert(r rune) {
 	}
 }
 
+func (h *BufPane) onInlineEdit(r rune) {
+	if h.Buf == nil || h.Buf.ActiveProfile() == nil {
+		CompletionPopup.Close()
+		return
+	}
+	if !isCompletionTokenRune(r) {
+		CompletionPopup.Close()
+		h.trySmartAutoCorrectBeforeDelimiter()
+		return
+	}
+	if CompletionPopup.Active {
+		CompletionPopup.RefreshAfterEdit(h)
+	} else {
+		CompletionPopup.AutoTrigger(h)
+	}
+}
+
+func (h *BufPane) trySmartAutoCorrectBeforeDelimiter() {
+	mode := h.Buf.CorrectionMode()
+	if mode != "smart_auto" {
+		return
+	}
+	c := h.Buf.GetActiveCursor()
+	if c.X <= 1 {
+		return
+	}
+	profileID := h.Buf.EnsureProfileState().EffectiveProfileID()
+	line := string(h.Buf.LineBytes(c.Y))
+	// Inspect the token immediately preceding the delimiter just inserted at c.X-1
+	runes := []rune(line)
+	end := c.X - 1
+	if end <= 0 || end > len(runes) {
+		return
+	}
+	start := end
+	for start > 0 && isCompletionTokenRune(runes[start-1]) {
+		start--
+	}
+	if start >= end {
+		return
+	}
+	tok := string(runes[start:end])
+	if corr, ok := h.Buf.CheckCorrectionToken(profileID, tok, c.Y, start, end); ok {
+		h.Buf.Replace(buffer.Loc{X: start, Y: c.Y}, buffer.Loc{X: end, Y: c.Y}, corr.Replacement)
+		IDEShell.Log("SmartAuto corrected " + corr.Original + " -> " + corr.Replacement)
+	}
+}
+
 // VSplitIndex opens the given buffer in a vertical split on the given side.
 func (h *BufPane) VSplitIndex(buf *buffer.Buffer, right bool) *BufPane {
 	e := NewBufPaneFromBuf(buf, h.tab)
@@ -809,6 +862,12 @@ var BufKeyActions = map[string]BufKeyAction{
 	"EndOfLine":                 (*BufPane).EndOfLine,
 	"ToggleHelp":                (*BufPane).ToggleHelp,
 	"ToggleKeyMenu":             (*BufPane).ToggleKeyMenu,
+	"OpenProfileSelector":       (*BufPane).OpenProfileSelector,
+	"ConfiguraComplete":         (*BufPane).ConfiguraComplete,
+	"ToggleExplorer":            (*BufPane).ToggleExplorer,
+	"ToggleIntelligence":        (*BufPane).ToggleIntelligence,
+	"ToggleBottomPanel":         (*BufPane).ToggleBottomPanel,
+	"ConfiguraQuickFix":         (*BufPane).ConfiguraQuickFix,
 	"ToggleDiffGutter":          (*BufPane).ToggleDiffGutter,
 	"ToggleRuler":               (*BufPane).ToggleRuler,
 	"ToggleHighlightSearch":     (*BufPane).ToggleHighlightSearch,

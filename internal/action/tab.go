@@ -35,6 +35,7 @@ func NewTabList(bufs []*buffer.Buffer) *TabList {
 	}
 	tl.TabWindow = display.NewTabWindow(w, 0)
 	tl.Names = make([]string, len(bufs))
+	tl.Resize()
 
 	return tl
 }
@@ -89,17 +90,20 @@ func tabBarVisible(numTabs int) bool {
 func (t *TabList) Resize() {
 	w, h := screen.Screen.Size()
 	iOffset := config.GetInfoBarOffset()
-	InfoBar.Resize(w, h-1)
+	if InfoBar != nil {
+		InfoBar.Resize(w, h-1)
+	}
+	tabBarH := 0
 	if tabBarVisible(len(t.List)) {
-		for _, p := range t.List {
-			p.Y = 1
-			p.Node.Resize(w, h-1-iOffset)
-			p.Resize()
-		}
-	} else if len(t.List) == 1 {
-		t.List[0].Y = 0
-		t.List[0].Node.Resize(w, h-iOffset)
-		t.List[0].Resize()
+		tabBarH = 1
+	}
+	l := IDEShell.ComputeLayout(w, h, tabBarH, iOffset)
+	t.TabWindow.Y = l.TabBar.Y
+	for _, p := range t.List {
+		p.Node.X = l.Editor.X
+		p.Node.Y = l.Editor.Y
+		p.Node.Resize(l.Editor.W, l.Editor.H)
+		p.Resize()
 	}
 	t.TabWindow.Resize(w, h)
 }
@@ -389,7 +393,7 @@ func (t *Tab) Resize() {
 		n := t.GetNode(p.ID())
 		pv := p.GetView()
 		offset := 0
-		if n.X != 0 {
+		if n.X != t.Node.X {
 			offset = 1
 		}
 		pv.X, pv.Y = n.X+offset, n.Y

@@ -455,6 +455,7 @@ func main() {
 	if err != nil {
 		screen.TermMessage(err)
 	}
+	action.IDEShell.SyncSettings()
 
 	if clipErr != nil {
 		log.Println(clipErr, " or change 'clipboard' option")
@@ -510,11 +511,15 @@ func DoEvent() {
 	screen.Screen.Fill(' ', config.DefStyle)
 	screen.Screen.HideCursor()
 	action.Tabs.Display()
+	action.IDEShell.Display()
 	for _, ep := range action.MainTab().Panes {
 		ep.Display()
 	}
 	action.MainTab().Display()
 	action.InfoBar.Display()
+	action.CompletionPopup.Display()
+	action.QuickFixPopup.Display()
+	action.ProfileSelector.Display()
 	screen.Screen.Show()
 
 	// Check for new events
@@ -556,8 +561,16 @@ func DoEvent() {
 		if resize {
 			action.InfoBar.HandleEvent(event)
 			action.Tabs.HandleEvent(event)
+		} else if action.ProfileSelector.Active {
+			action.ProfileSelector.HandleEvent(event)
+		} else if action.QuickFixPopup.Active && action.QuickFixPopup.HandleEvent(event) {
+			// Consumed by quick fix popup
+		} else if action.CompletionPopup.Active && action.CompletionPopup.HandleEvent(event) {
+			// Consumed by completion popup
 		} else if action.InfoBar.HasPrompt {
 			action.InfoBar.HandleEvent(event)
+		} else if action.IDEShell.HandleEvent(event) {
+			// Consumed by Configura IDE panel
 		} else {
 			action.Tabs.HandleEvent(event)
 		}

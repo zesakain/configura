@@ -67,6 +67,18 @@ func InitCommands() {
 		"retab":       {(*BufPane).RetabCmd, nil},
 		"raw":         {(*BufPane).RawCmd, nil},
 		"textfilter":  {(*BufPane).TextFilterCmd, nil},
+		"profile":     {(*BufPane).ProfileCmd, ProfileComplete},
+		"completion":  {(*BufPane).CompletionCmd, CompletionComplete},
+		"explorer":    {(*BufPane).ExplorerCmd, nil},
+		"sidebar":     {(*BufPane).SidebarCmd, nil},
+		"bottom":      {(*BufPane).BottomCmd, nil},
+		"layout":      {(*BufPane).LayoutCmd, nil},
+		"theme":       {(*BufPane).ThemeCmd, ThemeComplete},
+		"quickfix":    {(*BufPane).QuickFixCmd, nil},
+		"fix":         {(*BufPane).QuickFixCmd, nil},
+		"diagnostics": {(*BufPane).DiagnosticsCmd, nil},
+		"problems":    {(*BufPane).DiagnosticsCmd, nil},
+		"correction":  {(*BufPane).CorrectionCmd, nil},
 	}
 }
 

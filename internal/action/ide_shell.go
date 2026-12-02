@@ -1,0 +1,845 @@
+package action
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/micro-editor/micro/v2/internal/buffer"
+	"github.com/micro-editor/micro/v2/internal/config"
+	"github.com/micro-editor/micro/v2/internal/configura/explorer"
+	"github.com/micro-editor/micro/v2/internal/configura/layout"
+	"github.com/micro-editor/micro/v2/internal/configura/theme"
+	"github.com/micro-editor/micro/v2/internal/screen"
+	"github.com/micro-editor/tcell/v2"
+)
+
+// IDEShellState coordinates Configura's cyberpunk IDE chrome, panels, and explorer.
+type IDEShellState struct {
+	Config    layout.Config
+	Layout    layout.Layout
+	Explorer  *explorer.Tree
+	IntelTab  int // 0: Completion, 1: Docs, 2: Profile
+	BottomTab int // 0: Output, 1: Problems, 2: Logs
+
+	outputLines []string
+
+	// Inline prompt state for Explorer file operations
+	promptMode  string // "", "newfile", "newdir", "rename", "delete", "filter"
+	promptInput string
+}
+
+// IDEShell is the global Configura IDE shell instance.
+var IDEShell = NewIDEShell()
+
+// NewIDEShell creates an initialized IDEShellState.
+func NewIDEShell() *IDEShellState {
+	s := &IDEShellState{
+		Config:   layout.DefaultConfig(),
+		Explorer: explorer.NewTree("."),
+	}
+	s.Log("Configura IDE initialized [theme: " + theme.DefaultRegistry.Active().ID + "]")
+	return s
+}
+
+// SyncSettings synchronizes IDEShell configuration from Micro's global settings.
+func (s *IDEShellState) SyncSettings() {
+	if v, ok := config.GetGlobalOption("configura.theme").(string); ok && v != "" {
+		if th, err := theme.DefaultRegistry.SetActive(v); err == nil {
+			th.ApplyToColorscheme(config.Colorscheme)
+		}
+	}
+	if v, ok := config.GetGlobalOption("configura.ascii").(bool); ok {
+		theme.DefaultRegistry.SetASCII(v)
+	}
+	if v, ok := config.GetGlobalOption("configura.topbar").(bool); ok {
+		s.Config.ShowTopBar = v
+	}
+	if v, ok := config.GetGlobalOption("configura.explorer").(bool); ok {
+		s.Config.ShowExplorer = v
+	}
+	if v, ok := config.GetGlobalOption("configura.sidebar").(bool); ok {
+		s.Config.ShowIntelligence = v
+	}
+	if v, ok := config.GetGlobalOption("configura.bottompanel").(bool); ok {
+		s.Config.ShowBottomPanel = v
+	}
+}
+
+// Log appends a timestamped message to the IDE Output panel.
+func (s *IDEShellState) Log(msg string) {
+	ts := time.Now().Format("15:04:05")
+	s.outputLines = append(s.outputLines, fmt.Sprintf("[%s] %s", ts, msg))
+	if len(s.outputLines) > 200 {
+		s.outputLines = s.outputLines[len(s.outputLines)-200:]
+	}
+}
+
+// ComputeLayout calculates responsive panel regions for the current screen size.
+func (s *IDEShellState) ComputeLayout(screenW, screenH, tabBarH, infoBarH int) layout.Layout {
+	s.Layout = layout.Compute(screenW, screenH, tabBarH, infoBarH, s.Config)
+	return s.Layout
+}
+
+// Display renders the TopBar, Project Explorer, Intelligence Sidebar, and Bottom Panel.
+func (s *IDEShellState) Display() {
+	if screen.Screen == nil {
+		return
+	}
+	th := theme.DefaultRegistry.Active()
+	gl := theme.DefaultRegistry.Glyphs()
+
+	if s.Layout.TopBar.Visible {
+		s.drawTopBar(s.Layout.TopBar, th, gl)
+	}
+	if s.Layout.Explorer.Visible {
+		s.drawExplorer(s.Layout.Explorer, th, gl)
+	}
+	if s.Layout.Intelligence.Visible {
+		s.drawIntelligence(s.Layout.Intelligence, th, gl)
+	}
+	if s.Layout.Bottom.Visible {
+		s.drawBottom(s.Layout.Bottom, th, gl)
+	}
+}
+
+func (s *IDEShellState) drawTopBar(r layout.Region, th *theme.Theme, gl theme.GlyphSet) {
+	headerSt := th.StyleHeader()
+	fillRect(r.X, r.Y, r.W, 1, ' ', headerSt)
+
+	proj := "."
+	if s.Explorer != nil && s.Explorer.RootPath != "" {
+		proj = filepath.Base(s.Explorer.RootPath)
+	}
+	prof := "auto"
+	if Tabs != nil && len(Tabs.List) > 0 && MainTab().CurPane() != nil && MainTab().CurPane().Buf != nil {
+		prof = MainTab().CurPane().Buf.ProfileDisplay()
+	}
+
+	left := fmt.Sprintf(" CONFIGURA %s PROJECT: %s", gl.Brand, proj)
+	right := fmt.Sprintf("[%s] [%s] [F6:Prof F8:Tree F9:Intel F12:Panel] ", prof, th.ID)
+
+	drawClippedText(r.X, r.Y, r.W, left, headerSt)
+	if r.W > len(left)+len(right)+2 {
+		drawClippedText(r.X+r.W-len(right), r.Y, len(right), right, th.StyleCyan().Bold(true))
+	}
+}
+
+func (s *IDEShellState) drawExplorer(r layout.Region, th *theme.Theme, gl theme.GlyphSet) {
+	focused := s.Config.Focus == layout.PanelExplorer
+	panelSt := th.StylePanel()
+	borderSt := th.StyleBorder(focused)
+
+	fillRect(r.X, r.Y, r.W, r.H, ' ', panelSt)
+	// Right border separating explorer from editor
+	for y := r.Y; y < r.Y+r.H; y++ {
+		screen.SetContent(r.X+r.W-1, y, gl.BorderV, nil, borderSt)
+	}
+
+	innerW := r.W - 1
+	if innerW <= 2 || r.H < 2 {
+		return
+	}
+
+	// Header
+	headerText := " EXPLORER"
+	if focused {
+		headerText = " " + gl.ActiveDot + " EXPLORER"
+	}
+	fillRect(r.X, r.Y, innerW, 1, ' ', th.StylePanelAlt())
+	drawClippedText(r.X, r.Y, innerW, headerText, th.StyleHeader())
+
+	if s.Explorer == nil {
+		return
+	}
+
+	nodes := s.Explorer.VisibleNodes()
+	listTop := r.Y + 1
+	footerRows := 1
+	if s.promptMode != "" {
+		footerRows = 2
+	}
+	listH := r.H - 1 - footerRows
+	if listH < 1 {
+		listH = 1
+	}
+
+	if s.Explorer.Selected >= len(nodes) {
+		s.Explorer.Selected = len(nodes) - 1
+	}
+	if s.Explorer.Selected < 0 {
+		s.Explorer.Selected = 0
+	}
+	if s.Explorer.Selected < s.Explorer.Scroll {
+		s.Explorer.Scroll = s.Explorer.Selected
+	} else if s.Explorer.Selected >= s.Explorer.Scroll+listH {
+		s.Explorer.Scroll = s.Explorer.Selected - listH + 1
+	}
+
+	if len(nodes) == 0 {
+		drawClippedText(r.X+1, listTop, innerW-1, "(empty)", th.StyleMuted())
+	} else {
+		for row := 0; row < listH; row++ {
+			idx := s.Explorer.Scroll + row
+			if idx >= len(nodes) {
+				break
+			}
+			n := nodes[idx]
+			y := listTop + row
+			indent := strings.Repeat(" ", (n.Depth-1)*2)
+			icon := gl.File
+			if n.IsDir {
+				if n.Expanded {
+					icon = gl.FolderOpen
+				} else {
+					icon = gl.FolderClose
+				}
+			}
+			mod := ""
+			if !n.IsDir && isPathModified(n.Path) {
+				mod = " " + gl.Modified
+			}
+			line := fmt.Sprintf(" %s%s %s%s", indent, icon, n.Name, mod)
+			st := panelSt
+			if n.IsDir {
+				st = th.StylePurple()
+			}
+			if idx == s.Explorer.Selected {
+				st = th.StyleSelection()
+				fillRect(r.X, y, innerW, 1, ' ', st)
+			}
+			drawClippedText(r.X, y, innerW, line, st)
+		}
+	}
+
+	// Prompt or hints footer
+	if s.promptMode != "" && r.H >= 3 {
+		py := r.Y + r.H - 2
+		fillRect(r.X, py, innerW, 1, ' ', th.StylePanelAlt())
+		label := s.promptLabel()
+		drawClippedText(r.X+1, py, innerW-1, label+s.promptInput+"_", th.StyleWarning())
+	}
+	fy := r.Y + r.H - 1
+	fillRect(r.X, fy, innerW, 1, ' ', th.StylePanelAlt())
+	hint := " Enter:Open a:New d:Del /:Find"
+	if s.Explorer.Filter != "" {
+		hint = " Filter:" + s.Explorer.Filter
+	}
+	drawClippedText(r.X, fy, innerW, hint, th.StyleMuted())
+}
+
+func (s *IDEShellState) promptLabel() string {
+	switch s.promptMode {
+	case "newfile":
+		return "New file: "
+	case "newdir":
+		return "New dir: "
+	case "rename":
+		return "Rename: "
+	case "delete":
+		return "Delete (y/n)? "
+	case "filter":
+		return "Filter: "
+	default:
+		return ""
+	}
+}
+
+func isPathModified(path string) bool {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	for _, b := range buffer.OpenBuffers {
+		if b.AbsPath == abs && b.Modified() {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *IDEShellState) drawIntelligence(r layout.Region, th *theme.Theme, gl theme.GlyphSet) {
+	focused := s.Config.Focus == layout.PanelIntelligence
+	panelSt := th.StylePanel()
+	borderSt := th.StyleBorder(focused)
+
+	fillRect(r.X, r.Y, r.W, r.H, ' ', panelSt)
+	for y := r.Y; y < r.Y+r.H; y++ {
+		screen.SetContent(r.X, y, gl.BorderV, nil, borderSt)
+	}
+
+	ix := r.X + 1
+	iw := r.W - 1
+	if iw <= 2 || r.H < 3 {
+		return
+	}
+
+	// Header + Tabs
+	fillRect(ix, r.Y, iw, 1, ' ', th.StylePanelAlt())
+	title := " INTELLIGENCE"
+	if focused {
+		title = " " + gl.ActiveDot + " INTELLIGENCE"
+	}
+	drawClippedText(ix, r.Y, iw, title, th.StyleHeader())
+
+	tabLabels := []string{"COMP", "DOCS", "PROF"}
+	tx := ix + 1
+	fillRect(ix, r.Y+1, iw, 1, ' ', panelSt)
+	for i, lbl := range tabLabels {
+		st := th.StyleInactiveTab()
+		if i == s.IntelTab {
+			st = th.StyleActiveTab()
+		}
+		tag := " " + lbl + " "
+		if tx+len(tag) <= ix+iw {
+			drawClippedText(tx, r.Y+1, iw-(tx-ix), tag, st)
+			tx += len(tag) + 1
+		}
+	}
+
+	bodyY := r.Y + 2
+	bodyH := r.H - 3
+	if bodyH < 1 {
+		return
+	}
+
+	var curBuf *buffer.Buffer
+	if Tabs != nil && len(Tabs.List) > 0 && MainTab().CurPane() != nil {
+		curBuf = MainTab().CurPane().Buf
+	}
+
+	if curBuf == nil {
+		drawClippedText(ix+1, bodyY, iw-2, "No active buffer", th.StyleMuted())
+		return
+	}
+
+	switch s.IntelTab {
+	case 0: // Completion preview
+		_, res := curBuf.CompleteAtCursor()
+		if len(res.Items) == 0 {
+			drawClippedText(ix+1, bodyY, iw-2, "No completions at cursor", th.StyleMuted())
+			drawClippedText(ix+1, bodyY+1, iw-2, "Press F5 / Ctrl+Space", th.StyleCyan())
+		} else {
+			for row := 0; row < bodyH && row < len(res.Items); row++ {
+				it := res.Items[row]
+				line := fmt.Sprintf("%s %s", gl.ArrowRight, it.Label)
+				drawClippedText(ix+1, bodyY+row, iw-2, line, th.StyleCyan())
+			}
+		}
+	case 1: // Documentation preview for top completion / word under cursor
+		ctx, res := curBuf.CompleteAtCursor()
+		drawClippedText(ix+1, bodyY, iw-2, "Context: "+curBuf.ProfileDisplay(), th.StylePurple())
+		if len(res.Items) > 0 {
+			it := res.Items[0]
+			drawClippedText(ix+1, bodyY+1, iw-2, it.Label+" ("+string(it.Kind)+")", th.StyleCyan())
+			if bodyH >= 3 && it.Documentation != "" {
+				drawClippedText(ix+1, bodyY+2, iw-2, it.Documentation, panelSt)
+			}
+		} else if ctx.Prefix != "" {
+			drawClippedText(ix+1, bodyY+1, iw-2, "Token: "+ctx.Prefix, panelSt)
+		}
+	case 2: // Profile info
+		p := curBuf.ActiveProfile()
+		drawClippedText(ix+1, bodyY, iw-2, "State: "+curBuf.ProfileDisplay(), th.StyleCyan())
+		if p != nil {
+			if bodyH >= 2 {
+				drawClippedText(ix+1, bodyY+1, iw-2, "Name:  "+p.Name, panelSt)
+			}
+			if bodyH >= 3 {
+				drawClippedText(ix+1, bodyY+2, iw-2, "Cat:   "+string(p.Category), th.StylePurple())
+			}
+			if bodyH >= 4 {
+				drawClippedText(ix+1, bodyY+3, iw-2, p.Description, th.StyleMuted())
+			}
+		} else {
+			if bodyH >= 2 {
+				drawClippedText(ix+1, bodyY+1, iw-2, "Press F6 to pick profile", th.StyleMuted())
+			}
+		}
+	}
+
+	fy := r.Y + r.H - 1
+	fillRect(ix, fy, iw, 1, ' ', th.StylePanelAlt())
+	drawClippedText(ix+1, fy, iw-2, "F6:Profile F5:Complete", th.StyleMuted())
+}
+
+func (s *IDEShellState) drawBottom(r layout.Region, th *theme.Theme, gl theme.GlyphSet) {
+	focused := s.Config.Focus == layout.PanelBottom
+	panelSt := th.StylePanel()
+	borderSt := th.StyleBorder(focused)
+
+	fillRect(r.X, r.Y, r.W, r.H, ' ', panelSt)
+	for x := r.X; x < r.X+r.W; x++ {
+		screen.SetContent(x, r.Y, gl.BorderH, nil, borderSt)
+	}
+	if r.H < 3 {
+		return
+	}
+
+	// Tab strip
+	fillRect(r.X, r.Y+1, r.W, 1, ' ', th.StylePanelAlt())
+	tabs := []string{"OUTPUT", "PROBLEMS", "LOGS"}
+	tx := r.X + 1
+	for i, lbl := range tabs {
+		st := th.StyleInactiveTab()
+		if i == s.BottomTab {
+			st = th.StyleActiveTab()
+		}
+		tag := " " + lbl + " "
+		if tx+len(tag) < r.X+r.W {
+			drawClippedText(tx, r.Y+1, r.W-(tx-r.X), tag, st)
+			tx += len(tag) + 1
+		}
+	}
+
+	bodyY := r.Y + 2
+	bodyH := r.H - 2
+	switch s.BottomTab {
+	case 0, 2:
+		start := 0
+		if len(s.outputLines) > bodyH {
+			start = len(s.outputLines) - bodyH
+		}
+		for i := 0; i < bodyH && start+i < len(s.outputLines); i++ {
+			drawClippedText(r.X+1, bodyY+i, r.W-2, s.outputLines[start+i], panelSt)
+		}
+	case 1:
+		var curBuf *buffer.Buffer
+		if Tabs != nil && len(Tabs.List) > 0 && MainTab().CurPane() != nil {
+			curBuf = MainTab().CurPane().Buf
+		}
+		if curBuf == nil {
+			drawClippedText(r.X+1, bodyY, r.W-2, "No active buffer", th.StyleMuted())
+			return
+		}
+		diags := curBuf.Diagnostics()
+		if len(diags) == 0 {
+			drawClippedText(ixOrX(r.X)+1, bodyY, r.W-2, gl.Success+" No problems detected in "+curBuf.ProfileDisplay(), th.StyleSuccess())
+			return
+		}
+		for i := 0; i < bodyH && i < len(diags); i++ {
+			d := diags[i]
+			st := th.StyleWarning()
+			if d.Severity == 0 {
+				st = th.StyleError()
+			}
+			line := fmt.Sprintf("[%s] L%d:%d %s (%s)", d.Severity.Tag(), d.Line+1, d.Column+1, d.Message, d.Code)
+			drawClippedText(r.X+1, bodyY+i, r.W-2, line, st)
+		}
+	}
+}
+
+func ixOrX(x int) int { return x }
+
+func fillRect(x, y, w, h int, ch rune, st tcell.Style) {
+	for dy := 0; dy < h; dy++ {
+		for dx := 0; dx < w; dx++ {
+			screen.SetContent(x+dx, y+dy, ch, nil, st)
+		}
+	}
+}
+
+// HandleEvent processes keyboard/mouse events directed at IDE panels.
+// Returns true if the event was consumed.
+func (s *IDEShellState) HandleEvent(event tcell.Event) bool {
+	if mouse, ok := event.(*tcell.EventMouse); ok && mouse.Buttons() == tcell.Button1 {
+		mx, my := mouse.Position()
+		if s.Layout.Explorer.Contains(mx, my) {
+			s.Config.Focus = layout.PanelExplorer
+			row := my - (s.Layout.Explorer.Y + 1)
+			if row >= 0 && s.Explorer != nil {
+				idx := s.Explorer.Scroll + row
+				if idx < len(s.Explorer.VisibleNodes()) {
+					if s.Explorer.Selected == idx {
+						s.activateExplorerNode(idx)
+					} else {
+						s.Explorer.Selected = idx
+					}
+				}
+			}
+			return true
+		}
+		if s.Layout.Intelligence.Contains(mx, my) {
+			s.Config.Focus = layout.PanelIntelligence
+			return true
+		}
+		if s.Layout.Bottom.Contains(mx, my) {
+			s.Config.Focus = layout.PanelBottom
+			return true
+		}
+		if s.Layout.Editor.Contains(mx, my) {
+			s.Config.Focus = layout.PanelEditor
+			return false
+		}
+	}
+
+	if s.Config.Focus == layout.PanelEditor {
+		return false
+	}
+
+	ke, ok := event.(*tcell.EventKey)
+	if !ok {
+		return false
+	}
+
+	switch s.Config.Focus {
+	case layout.PanelExplorer:
+		return s.handleExplorerKey(ke)
+	case layout.PanelIntelligence:
+		return s.handleSidebarKey(ke, &s.IntelTab, 3)
+	case layout.PanelBottom:
+		return s.handleSidebarKey(ke, &s.BottomTab, 3)
+	}
+	return false
+}
+
+func (s *IDEShellState) handleSidebarKey(ke *tcell.EventKey, tab *int, count int) bool {
+	switch ke.Key() {
+	case tcell.KeyEsc, tcell.KeyTab:
+		s.Config.Focus = layout.PanelEditor
+		return true
+	case tcell.KeyLeft:
+		*tab = (*tab - 1 + count) % count
+		return true
+	case tcell.KeyRight:
+		*tab = (*tab + 1) % count
+		return true
+	}
+	return true
+}
+
+func (s *IDEShellState) handleExplorerKey(ke *tcell.EventKey) bool {
+	if s.Explorer == nil {
+		s.Config.Focus = layout.PanelEditor
+		return true
+	}
+
+	if s.promptMode != "" {
+		return s.handleExplorerPromptKey(ke)
+	}
+
+	nodes := s.Explorer.VisibleNodes()
+	switch ke.Key() {
+	case tcell.KeyEsc, tcell.KeyTab:
+		s.Config.Focus = layout.PanelEditor
+		return true
+	case tcell.KeyUp:
+		if s.Explorer.Selected > 0 {
+			s.Explorer.Selected--
+		}
+		return true
+	case tcell.KeyDown:
+		if s.Explorer.Selected < len(nodes)-1 {
+			s.Explorer.Selected++
+		}
+		return true
+	case tcell.KeyEnter, tcell.KeyRight:
+		s.activateExplorerNode(s.Explorer.Selected)
+		return true
+	case tcell.KeyLeft:
+		if s.Explorer.Selected >= 0 && s.Explorer.Selected < len(nodes) && nodes[s.Explorer.Selected].IsDir && nodes[s.Explorer.Selected].Expanded {
+			_ = s.Explorer.ToggleExpand(s.Explorer.Selected)
+		}
+		return true
+	case tcell.KeyRune:
+		switch ke.Rune() {
+		case 'a':
+			s.promptMode = "newfile"
+			s.promptInput = ""
+		case 'A':
+			s.promptMode = "newdir"
+			s.promptInput = ""
+		case 'r':
+			if len(nodes) > 0 {
+				s.promptMode = "rename"
+				s.promptInput = nodes[s.Explorer.Selected].Name
+			}
+		case 'd':
+			if len(nodes) > 0 {
+				s.promptMode = "delete"
+				s.promptInput = ""
+			}
+		case '/':
+			s.promptMode = "filter"
+			s.promptInput = s.Explorer.Filter
+		case 'R':
+			s.Explorer.Refresh()
+		}
+		return true
+	}
+	return true
+}
+
+func (s *IDEShellState) handleExplorerPromptKey(ke *tcell.EventKey) bool {
+	if s.promptMode == "delete" {
+		if ke.Key() == tcell.KeyRune && (ke.Rune() == 'y' || ke.Rune() == 'Y') {
+			if err := s.Explorer.Delete(s.Explorer.Selected); err != nil {
+				s.Log("Delete failed: " + err.Error())
+			} else {
+				s.Log("Deleted item from explorer")
+			}
+		}
+		s.promptMode = ""
+		s.promptInput = ""
+		return true
+	}
+
+	switch ke.Key() {
+	case tcell.KeyEsc:
+		if s.promptMode == "filter" {
+			s.Explorer.Filter = ""
+		}
+		s.promptMode = ""
+		s.promptInput = ""
+		return true
+	case tcell.KeyBackspace, tcell.KeyBackspace2:
+		if len(s.promptInput) > 0 {
+			runes := []rune(s.promptInput)
+			s.promptInput = string(runes[:len(runes)-1])
+			if s.promptMode == "filter" {
+				s.Explorer.Filter = s.promptInput
+			}
+		}
+		return true
+	case tcell.KeyEnter:
+		dir := s.Explorer.TargetDir(s.Explorer.Selected)
+		switch s.promptMode {
+		case "newfile":
+			if p, err := s.Explorer.CreateFile(dir, s.promptInput); err != nil {
+				s.Log("Create file error: " + err.Error())
+			} else {
+				s.Log("Created file: " + p)
+				s.openFileInEditor(p)
+			}
+		case "newdir":
+			if p, err := s.Explorer.CreateDir(dir, s.promptInput); err != nil {
+				s.Log("Create dir error: " + err.Error())
+			} else {
+				s.Log("Created dir: " + p)
+			}
+		case "rename":
+			if p, err := s.Explorer.Rename(s.Explorer.Selected, s.promptInput); err != nil {
+				s.Log("Rename error: " + err.Error())
+			} else {
+				s.Log("Renamed to: " + p)
+			}
+		case "filter":
+			s.Explorer.Filter = s.promptInput
+		}
+		s.promptMode = ""
+		s.promptInput = ""
+		return true
+	case tcell.KeyRune:
+		s.promptInput += string(ke.Rune())
+		if s.promptMode == "filter" {
+			s.Explorer.Filter = s.promptInput
+		}
+		return true
+	}
+	return true
+}
+
+func (s *IDEShellState) activateExplorerNode(idx int) {
+	nodes := s.Explorer.VisibleNodes()
+	if idx < 0 || idx >= len(nodes) {
+		return
+	}
+	n := nodes[idx]
+	if n.IsDir {
+		_ = s.Explorer.ToggleExpand(idx)
+		return
+	}
+	s.openFileInEditor(n.Path)
+}
+
+func (s *IDEShellState) openFileInEditor(path string) {
+	if Tabs == nil || len(Tabs.List) == 0 || MainTab().CurPane() == nil {
+		return
+	}
+	b, err := buffer.NewBufferFromFile(path, buffer.BTDefault)
+	if err != nil {
+		if InfoBar != nil {
+			InfoBar.Error(err)
+		}
+		s.Log("Open error: " + err.Error())
+		return
+	}
+	MainTab().CurPane().AddTab()
+	MainTab().CurPane().OpenBuffer(b)
+	s.Config.Focus = layout.PanelEditor
+	s.Log("Opened: " + path + " [" + b.ProfileDisplay() + "]")
+}
+
+// --- Actions & Commands ---
+
+// ToggleExplorer toggles the Project Explorer sidebar.
+func (h *BufPane) ToggleExplorer() bool {
+	IDEShell.Config.ShowExplorer = !IDEShell.Config.ShowExplorer
+	if !IDEShell.Config.ShowExplorer && IDEShell.Config.Focus == layout.PanelExplorer {
+		IDEShell.Config.Focus = layout.PanelEditor
+	}
+	if Tabs != nil {
+		Tabs.Resize()
+	}
+	return true
+}
+
+// ToggleIntelligence toggles the right Intelligence Sidebar.
+func (h *BufPane) ToggleIntelligence() bool {
+	IDEShell.Config.ShowIntelligence = !IDEShell.Config.ShowIntelligence
+	if !IDEShell.Config.ShowIntelligence && IDEShell.Config.Focus == layout.PanelIntelligence {
+		IDEShell.Config.Focus = layout.PanelEditor
+	}
+	if Tabs != nil {
+		Tabs.Resize()
+	}
+	return true
+}
+
+// ToggleBottomPanel toggles the unified Bottom Panel.
+func (h *BufPane) ToggleBottomPanel() bool {
+	IDEShell.Config.ShowBottomPanel = !IDEShell.Config.ShowBottomPanel
+	if !IDEShell.Config.ShowBottomPanel && IDEShell.Config.Focus == layout.PanelBottom {
+		IDEShell.Config.Focus = layout.PanelEditor
+	}
+	if Tabs != nil {
+		Tabs.Resize()
+	}
+	return true
+}
+
+// ExplorerCmd implements `:explorer [toggle|focus|open <dir>]`.
+func (h *BufPane) ExplorerCmd(args []string) {
+	if len(args) == 0 || strings.EqualFold(args[0], "toggle") {
+		h.ToggleExplorer()
+		return
+	}
+	switch strings.ToLower(args[0]) {
+	case "focus":
+		IDEShell.Config.ShowExplorer = true
+		IDEShell.Config.Focus = layout.PanelExplorer
+		if Tabs != nil {
+			Tabs.Resize()
+		}
+	case "open":
+		if len(args) < 2 {
+			InfoBar.Error("usage: explorer open <dir>")
+			return
+		}
+		if err := IDEShell.Explorer.Open(args[1]); err != nil {
+			InfoBar.Error(err)
+			return
+		}
+		IDEShell.Config.ShowExplorer = true
+		IDEShell.Log("Opened project: " + IDEShell.Explorer.RootPath)
+		if Tabs != nil {
+			Tabs.Resize()
+		}
+	default:
+		InfoBar.Error("Unknown explorer subcommand: ", args[0])
+	}
+}
+
+// SidebarCmd implements `:sidebar [toggle|focus|comp|docs|prof]`.
+func (h *BufPane) SidebarCmd(args []string) {
+	if len(args) == 0 || strings.EqualFold(args[0], "toggle") {
+		h.ToggleIntelligence()
+		return
+	}
+	switch strings.ToLower(args[0]) {
+	case "focus":
+		IDEShell.Config.ShowIntelligence = true
+		IDEShell.Config.Focus = layout.PanelIntelligence
+	case "comp":
+		IDEShell.Config.ShowIntelligence = true
+		IDEShell.IntelTab = 0
+	case "docs":
+		IDEShell.Config.ShowIntelligence = true
+		IDEShell.IntelTab = 1
+	case "prof":
+		IDEShell.Config.ShowIntelligence = true
+		IDEShell.IntelTab = 2
+	default:
+		InfoBar.Error("Unknown sidebar subcommand: ", args[0])
+		return
+	}
+	if Tabs != nil {
+		Tabs.Resize()
+	}
+}
+
+// BottomCmd implements `:bottom [toggle|focus|output|problems|logs]`.
+func (h *BufPane) BottomCmd(args []string) {
+	if len(args) == 0 || strings.EqualFold(args[0], "toggle") {
+		h.ToggleBottomPanel()
+		return
+	}
+	switch strings.ToLower(args[0]) {
+	case "focus":
+		IDEShell.Config.ShowBottomPanel = true
+		IDEShell.Config.Focus = layout.PanelBottom
+	case "output":
+		IDEShell.Config.ShowBottomPanel = true
+		IDEShell.BottomTab = 0
+	case "problems":
+		IDEShell.Config.ShowBottomPanel = true
+		IDEShell.BottomTab = 1
+	case "logs":
+		IDEShell.Config.ShowBottomPanel = true
+		IDEShell.BottomTab = 2
+	default:
+		InfoBar.Error("Unknown bottom subcommand: ", args[0])
+		return
+	}
+	if Tabs != nil {
+		Tabs.Resize()
+	}
+}
+
+// LayoutCmd implements `:layout [ide|focus|zen|compact|reset]`.
+func (h *BufPane) LayoutCmd(args []string) {
+	if len(args) == 0 {
+		InfoBar.Message(fmt.Sprintf("Layout: top=%v explorer=%v intel=%v bottom=%v",
+			IDEShell.Config.ShowTopBar, IDEShell.Config.ShowExplorer,
+			IDEShell.Config.ShowIntelligence, IDEShell.Config.ShowBottomPanel))
+		return
+	}
+	preset := strings.ToLower(args[0])
+	IDEShell.Config = layout.ApplyPreset(preset, IDEShell.Config)
+	IDEShell.Log("Layout switched to: " + preset)
+	if Tabs != nil {
+		Tabs.Resize()
+	}
+	InfoBar.Message("Layout: ", preset)
+}
+
+// ThemeCmd implements `:theme [name]`.
+func (h *BufPane) ThemeCmd(args []string) {
+	if len(args) == 0 {
+		InfoBar.Message("Active theme: ", theme.DefaultRegistry.Active().ID)
+		return
+	}
+	th, err := theme.DefaultRegistry.SetActive(args[0])
+	if err != nil {
+		InfoBar.Error(err)
+		return
+	}
+	th.ApplyToColorscheme(config.Colorscheme)
+	config.GlobalSettings["configura.theme"] = th.ID
+	IDEShell.Log("Theme switched to: " + th.ID)
+	InfoBar.Message("Theme set to ", th.Name)
+}
+
+// ThemeComplete provides tab-completion for the `:theme` command.
+func ThemeComplete(b *buffer.Buffer) ([]string, []string) {
+	input, _ := b.GetArg()
+	q := strings.ToLower(strings.TrimSpace(input))
+	var out []string
+	for _, th := range theme.DefaultRegistry.List() {
+		if q == "" || strings.HasPrefix(th.ID, q) {
+			out = append(out, th.ID)
+		}
+	}
+	return out, out
+}

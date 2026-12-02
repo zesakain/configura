@@ -952,6 +952,10 @@ func (h *BufPane) Autocomplete() bool {
 		return true
 	}
 
+	if b.ActiveProfile() != nil && CompletionPopup.Open(h, false) {
+		return true
+	}
+
 	return b.AutocompleteCB(buffer.BufferComplete, canAutocomplete)
 }
 

@@ -59,6 +59,9 @@ var statusInfo = map[string]func(*buffer.Buffer) string{
 	"percentage": func(b *buffer.Buffer) string {
 		return strconv.Itoa((b.GetActiveCursor().Y + 1) * 100 / b.LinesNum())
 	},
+	"profile": func(b *buffer.Buffer) string {
+		return b.ProfileDisplay()
+	},
 }
 
 func SetStatusInfoFnLua(fn string) {

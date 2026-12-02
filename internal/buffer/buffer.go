@@ -18,6 +18,7 @@ import (
 	luar "layeh.com/gopher-luar"
 
 	"github.com/micro-editor/micro/v2/internal/config"
+	"github.com/micro-editor/micro/v2/internal/configura/profile"
 	ulua "github.com/micro-editor/micro/v2/internal/lua"
 	"github.com/micro-editor/micro/v2/internal/screen"
 	"github.com/micro-editor/micro/v2/internal/util"
@@ -116,6 +117,9 @@ type SharedBuffer struct {
 	// SyntaxDef represents the syntax highlighting definition being used
 	// This stores the highlighting rules and filetype detection info
 	SyntaxDef *highlight.Def
+
+	// ProfileState stores Configura's per-buffer configuration profile state.
+	ProfileState *profile.BufferState
 
 	ModifiedThisFrame bool
 
@@ -377,6 +381,10 @@ func NewBuffer(r io.Reader, size int64, path string, btype BufType, cmd Command)
 	if !found {
 		b.SharedBuffer = new(SharedBuffer)
 		b.Type = btype
+		b.ProfileState = profile.NewBufferState()
+		if btype != BTDefault && btype != BTStdout {
+			b.ProfileState.SetPlain()
+		}
 
 		b.AbsPath = absPath
 		b.Path = path
@@ -442,6 +450,9 @@ func NewBuffer(r io.Reader, size int64, path string, btype BufType, cmd Command)
 		b.Settings["fileformat"] = "dos"
 	}
 
+	if b.EnsureProfileState().Mode == profile.ModeAuto {
+		b.DetectProfile()
+	}
 	b.UpdateRules()
 	// we know the filetype now, so update per-filetype settings
 	config.UpdateFileTypeLocals(b.Settings, b.Settings["filetype"].(string))
