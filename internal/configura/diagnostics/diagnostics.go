@@ -68,9 +68,64 @@ func Analyze(profileID string, lines []string) []Diagnostic {
 		return analyzeNginx(lines)
 	case "wireguard":
 		return analyzeWireGuard(lines)
+	case "haproxy":
+		return analyzeTypos(lines, "haproxy-static", map[string]string{
+			"default_backned": "default_backend",
+			"defaut_backend":  "default_backend",
+			"balnce":          "balance",
+			"roundrobbin":     "roundrobin",
+			"timout":          "timeout",
+		})
+	case "ifupdown":
+		return analyzeTypos(lines, "ifupdown-static", map[string]string{
+			"addres":         "address",
+			"adress":         "address",
+			"gatway":         "gateway",
+			"gateawy":        "gateway",
+			"dns-nameserver": "dns-nameservers",
+			"netmsak":        "netmask",
+		})
+	case "bind9":
+		diags := checkBraceBalance(lines, "bind9-static")
+		return append(diags, analyzeTypos(lines, "bind9-static", map[string]string{
+			"recusrion":  "recursion",
+			"fowarders":  "forwarders",
+			"alow-query": "allow-query",
+			"listne-on":  "listen-on",
+		})...)
 	default:
 		return nil
 	}
+}
+
+func analyzeTypos(lines []string, source string, typos map[string]string) []Diagnostic {
+	var diags []Diagnostic
+	for i, l := range lines {
+		if idx := strings.Index(l, "#"); idx >= 0 {
+			l = l[:idx]
+		}
+		for wrong, right := range typos {
+			if col := findWordIndex(l, wrong); col >= 0 {
+				diags = append(diags, Diagnostic{
+					Line:     i,
+					Column:   col,
+					EndCol:   col + len(wrong),
+					Severity: SeverityWarning,
+					Code:     source + "-typo",
+					Message:  fmt.Sprintf("Possible typo %q; did you mean %q?", wrong, right),
+					Source:   source,
+					Fix: &Fix{
+						Title:    fmt.Sprintf("Replace %q with %q", wrong, right),
+						Line:     i,
+						StartCol: col,
+						EndCol:   col + len(wrong),
+						NewText:  right,
+					},
+				})
+			}
+		}
+	}
+	return diags
 }
 
 var yamlLineErrRe = regexp.MustCompile(`line (\d+):`)

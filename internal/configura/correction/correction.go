@@ -86,6 +86,22 @@ var profileKeywords = map[string][]string{
 		"INPUT", "FORWARD", "OUTPUT", "PREROUTING", "POSTROUTING",
 		"ACCEPT", "DROP", "REJECT", "MASQUERADE", "COMMIT",
 	},
+	"haproxy": {
+		"global", "defaults", "frontend", "backend", "listen", "bind", "mode",
+		"option", "timeout", "default_backend", "balance", "roundrobin",
+		"leastconn", "http-request", "http-response", "server", "stats",
+		"ssl-default-bind-ciphersuites", "ssl-default-bind-options",
+	},
+	"ifupdown": {
+		"auto", "iface", "inet", "static", "dhcp", "loopback", "address",
+		"gateway", "netmask", "dns-nameservers", "dns-search", "bridge_ports",
+		"pre-up", "post-up",
+	},
+	"openssl": {
+		"distinguished_name", "x509_extensions", "req_extensions",
+		"subjectAltName", "extendedKeyUsage", "basicConstraints", "keyUsage",
+		"subjectKeyIdentifier", "authorityKeyIdentifier", "default_bits", "default_md",
+	},
 }
 
 // CheckToken inspects a single token and returns a safe correction candidate if it

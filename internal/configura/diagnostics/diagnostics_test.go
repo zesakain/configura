@@ -67,4 +67,14 @@ func TestAnalyzeProfiles(t *testing.T) {
 		require.Len(t, diags, 1)
 		assert.Equal(t, "wg-unknown-key", diags[0].Code)
 	})
+
+	t.Run("haproxy and ifupdown typos", func(t *testing.T) {
+		haDiags := Analyze("haproxy", []string{"    default_backned web_servers"})
+		require.Len(t, haDiags, 1)
+		assert.Equal(t, "default_backend", haDiags[0].Fix.NewText)
+
+		ifDiags := Analyze("ifupdown", []string{"    gatway 10.0.1.254"})
+		require.Len(t, ifDiags, 1)
+		assert.Equal(t, "gateway", ifDiags[0].Fix.NewText)
+	})
 }
