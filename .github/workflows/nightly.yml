@@ -91,21 +91,21 @@ jobs:
           ./scripts/generate-metadata.sh --github-output
           (cd dist && sha256sum *.deb *.tar.gz > SHA256SUMS)
 
-      - name: Prune stale nightly release assets
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Create unique nightly tag
         run: |
-          if gh release view nightly >/dev/null 2>&1; then
-            for asset in $(gh release view nightly --json assets -q '.assets[].name'); do
-              gh release delete-asset nightly "$asset" --yes || true
-            done
+          TAG="${{ steps.meta.outputs.tag }}"
+          if ! git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "${TAG}" -m "Nightly ${TAG}"
+            git push origin "refs/tags/${TAG}"
           fi
 
-      - name: Publish rolling nightly prerelease
+      - name: Publish nightly prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: nightly
-          name: "Configura Nightly (${{ steps.meta.outputs.version }})"
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "Configura ${{ steps.meta.outputs.tag }}"
           body: |
             Automated nightly build from commit `${{ steps.meta.outputs.commit_hash }}` (${{ steps.meta.outputs.build_date }}).
             Channel: `nightly` (prerelease).

@@ -84,7 +84,7 @@ else
     CHANNEL="nightly"
     VERSION="${BASE_VER}-nightly.${UTC_COMPACT}.g${HASH}"
     DEB_VERSION="${BASE_VER}~nightly.${UTC_COMPACT}.g${HASH}"
-    TAG="nightly"
+    TAG="v${VERSION}"
 fi
 
 cat <<EOF
