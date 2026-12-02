@@ -21,13 +21,11 @@ type IDEShellState struct {
 	Config    layout.Config
 	Layout    layout.Layout
 	Explorer  *explorer.Tree
+	DocTree   *explorer.Tree
 	IntelTab  int // 0: Completion, 1: Docs, 2: Profile
 	BottomTab int // 0: Output, 1: Problems, 2: Logs
 
-	intelDocSelected int
-	intelDocScroll   int
-	intelDocPkgs     []*docs.SoftwareDoc
-	intelDocListY    int
+	intelDocListY int
 
 	outputLines []string
 
@@ -44,6 +42,7 @@ func NewIDEShell() *IDEShellState {
 	s := &IDEShellState{
 		Config:   layout.DefaultConfig(),
 		Explorer: explorer.NewTree("."),
+		DocTree:  explorer.NewTree("/usr/share/doc"),
 	}
 	s.Log("Configura IDE initialized [theme: " + theme.DefaultRegistry.Active().ID + "]")
 	return s
@@ -333,66 +332,55 @@ func (s *IDEShellState) drawIntelligence(r layout.Region, th *theme.Theme, gl th
 				drawClippedText(ix+1, bodyY+row, iw-2, line, th.StyleCyan())
 			}
 		}
-	case 1: // System Documentation (/usr/share/doc & profile docs)
-		if !DocsExplorer.initialized {
-			DocsExplorer.initialized = true
-			DocsExplorer.StartRefresh()
+	case 1: // Full /usr/share/doc directory tree browser
+		if s.DocTree == nil || s.DocTree.Root == nil {
+			drawClippedText(ix+1, bodyY, iw-2, "/usr/share/doc unavailable", th.StyleMuted())
+			return
 		}
-		q := ""
-		if p := curBuf.ActiveProfile(); p != nil {
-			q = docs.PackageQueryForProfile(p.ID)
-		}
-		pkgs := DocsExplorer.catalog.Search(q, docs.CatAll)
-		s.intelDocPkgs = pkgs
-		pkgCount, docCount, scanning := DocsExplorer.catalog.Stats()
-		row := 0
-		if scanning {
-			drawClippedText(ix+1, bodyY, iw-2, "Scanning /usr/share/doc...", th.StyleCyan())
-			row++
-		} else {
-			drawClippedText(ix+1, bodyY, iw-2, fmt.Sprintf("/usr/share/doc (%d pkgs)", pkgCount), th.StylePurple())
-			row++
-		}
-		if q != "" && row < bodyH {
-			drawClippedText(ix+1, bodyY+row, iw-2, "Filter: "+q, th.StyleCyan())
-			row++
-		}
-		s.intelDocListY = bodyY + row
-		listH := bodyH - row
+		nodes := s.DocTree.VisibleNodes()
+		drawClippedText(ix+1, bodyY, iw-2, fmt.Sprintf("/usr/share/doc (%d)", len(nodes)), th.StylePurple())
+		s.intelDocListY = bodyY + 1
+		listH := bodyH - 1
 		if listH < 1 {
 			listH = 1
 		}
-		if s.intelDocSelected >= len(pkgs) {
-			s.intelDocSelected = len(pkgs) - 1
+		if s.DocTree.Selected >= len(nodes) {
+			s.DocTree.Selected = len(nodes) - 1
 		}
-		if s.intelDocSelected < 0 {
-			s.intelDocSelected = 0
+		if s.DocTree.Selected < 0 {
+			s.DocTree.Selected = 0
 		}
-		if s.intelDocSelected < s.intelDocScroll {
-			s.intelDocScroll = s.intelDocSelected
-		} else if s.intelDocSelected >= s.intelDocScroll+listH {
-			s.intelDocScroll = s.intelDocSelected - listH + 1
+		if s.DocTree.Selected < s.DocTree.Scroll {
+			s.DocTree.Scroll = s.DocTree.Selected
+		} else if s.DocTree.Selected >= s.DocTree.Scroll+listH {
+			s.DocTree.Scroll = s.DocTree.Selected - listH + 1
 		}
-		if s.intelDocScroll < 0 {
-			s.intelDocScroll = 0
+		if s.DocTree.Scroll < 0 {
+			s.DocTree.Scroll = 0
 		}
 
-		if len(pkgs) == 0 && !scanning && docCount == 0 && row < bodyH {
-			drawClippedText(ix+1, bodyY+row, iw-2, "No local docs found", th.StyleMuted())
+		if len(nodes) == 0 {
+			drawClippedText(ix+1, s.intelDocListY, iw-2, "(empty)", th.StyleMuted())
 		}
-		for i := 0; i < listH && s.intelDocScroll+i < len(pkgs); i++ {
-			idx := s.intelDocScroll + i
-			p := pkgs[idx]
+		for i := 0; i < listH && s.DocTree.Scroll+i < len(nodes); i++ {
+			idx := s.DocTree.Scroll + i
+			n := nodes[idx]
+			indent := strings.Repeat(" ", (n.Depth-1)*2)
+			icon := gl.File
 			st := panelSt
-			if idx == s.intelDocSelected {
+			if n.IsDir {
+				st = th.StyleCyan()
+				if n.Expanded {
+					icon = gl.FolderOpen
+				} else {
+					icon = gl.FolderClose
+				}
+			}
+			if idx == s.DocTree.Selected {
 				st = th.StyleSelection()
 				fillRect(ix, s.intelDocListY+i, iw, 1, ' ', st)
 			}
-			ex := ""
-			if len(p.Examples) > 0 {
-				ex = fmt.Sprintf(" [%dex]", len(p.Examples))
-			}
-			drawClippedText(ix+1, s.intelDocListY+i, iw-2, fmt.Sprintf("%s %s (%d)%s", gl.FolderClose, p.Name, len(p.Entries), ex), st)
+			drawClippedText(ix+1, s.intelDocListY+i, iw-2, fmt.Sprintf("%s%s %s", indent, icon, n.Name), st)
 		}
 	case 2: // Profile info
 		p := curBuf.ActiveProfile()
@@ -520,12 +508,15 @@ func (s *IDEShellState) HandleEvent(event tcell.Event) bool {
 				}
 				return true
 			}
-			if s.Layout.Intelligence.Contains(mx, my) && s.IntelTab == 1 && len(s.intelDocPkgs) > 0 {
-				s.intelDocSelected += delta
-				if s.intelDocSelected < 0 {
-					s.intelDocSelected = 0
-				} else if s.intelDocSelected >= len(s.intelDocPkgs) {
-					s.intelDocSelected = len(s.intelDocPkgs) - 1
+			if s.Layout.Intelligence.Contains(mx, my) && s.IntelTab == 1 && s.DocTree != nil {
+				nodes := s.DocTree.VisibleNodes()
+				if len(nodes) > 0 {
+					s.DocTree.Selected += delta
+					if s.DocTree.Selected < 0 {
+						s.DocTree.Selected = 0
+					} else if s.DocTree.Selected >= len(nodes) {
+						s.DocTree.Selected = len(nodes) - 1
+					}
 				}
 				return true
 			}
@@ -559,13 +550,14 @@ func (s *IDEShellState) HandleEvent(event tcell.Event) bool {
 					case relX >= 14 && relX < 20:
 						s.IntelTab = 2
 					}
-				} else if s.IntelTab == 1 && s.intelDocListY > 0 && my >= s.intelDocListY && my < s.Layout.Intelligence.Y+s.Layout.Intelligence.H-1 {
-					idx := s.intelDocScroll + (my - s.intelDocListY)
-					if idx >= 0 && idx < len(s.intelDocPkgs) {
-						if s.intelDocSelected == idx {
-							s.openSelectedIntelDoc()
+				} else if s.IntelTab == 1 && s.DocTree != nil && s.intelDocListY > 0 && my >= s.intelDocListY && my < s.Layout.Intelligence.Y+s.Layout.Intelligence.H-1 {
+					idx := s.DocTree.Scroll + (my - s.intelDocListY)
+					nodes := s.DocTree.VisibleNodes()
+					if idx >= 0 && idx < len(nodes) {
+						if s.DocTree.Selected == idx {
+							s.activateDocTreeNode(idx)
 						} else {
-							s.intelDocSelected = idx
+							s.DocTree.Selected = idx
 						}
 					}
 				}
@@ -614,42 +606,63 @@ func (s *IDEShellState) handleSidebarKey(ke *tcell.EventKey, tab *int, count int
 		*tab = (*tab + 1) % count
 		return true
 	case tcell.KeyUp:
-		if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 && len(s.intelDocPkgs) > 0 {
-			s.intelDocSelected = (s.intelDocSelected - 1 + len(s.intelDocPkgs)) % len(s.intelDocPkgs)
+		if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 && s.DocTree != nil {
+			if s.DocTree.Selected > 0 {
+				s.DocTree.Selected--
+			}
 		}
 		return true
 	case tcell.KeyDown:
-		if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 && len(s.intelDocPkgs) > 0 {
-			s.intelDocSelected = (s.intelDocSelected + 1) % len(s.intelDocPkgs)
+		if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 && s.DocTree != nil {
+			nodes := s.DocTree.VisibleNodes()
+			if s.DocTree.Selected < len(nodes)-1 {
+				s.DocTree.Selected++
+			}
 		}
 		return true
 	case tcell.KeyEnter:
-		if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 {
-			s.openSelectedIntelDoc()
+		if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 && s.DocTree != nil {
+			s.activateDocTreeNode(s.DocTree.Selected)
 		}
 		return true
 	}
 	return true
 }
 
-func (s *IDEShellState) openSelectedIntelDoc() {
-	if s.intelDocSelected < 0 || s.intelDocSelected >= len(s.intelDocPkgs) {
+func (s *IDEShellState) activateDocTreeNode(idx int) {
+	if s.DocTree == nil {
 		return
 	}
-	pkg := s.intelDocPkgs[s.intelDocSelected]
+	nodes := s.DocTree.VisibleNodes()
+	if idx < 0 || idx >= len(nodes) {
+		return
+	}
+	n := nodes[idx]
+	if n.IsDir {
+		_ = s.DocTree.ToggleExpand(idx)
+		return
+	}
 	if Tabs == nil || len(Tabs.List) == 0 || MainTab().CurPane() == nil {
 		return
 	}
-	// Prefer opening an example in a dedicated DOC tab if available, otherwise first doc entry
-	if len(pkg.Examples) > 0 {
-		DocWorkspace.OpenDocTab(MainTab().CurPane(), pkg.Examples[0], false)
-		s.Config.Focus = layout.PanelEditor
-		return
+	pkgName := filepath.Base(filepath.Dir(n.Path))
+	if rel, err := filepath.Rel(s.DocTree.RootPath, n.Path); err == nil {
+		parts := strings.Split(filepath.ToSlash(rel), "/")
+		if len(parts) > 0 {
+			pkgName = parts[0]
+		}
 	}
-	if len(pkg.Entries) > 0 {
-		DocWorkspace.OpenDocTab(MainTab().CurPane(), pkg.Entries[0], false)
-		s.Config.Focus = layout.PanelEditor
+	entry := docs.DocEntry{
+		Package:    pkgName,
+		Title:      n.Name,
+		Path:       n.Path,
+		Root:       s.DocTree.RootPath,
+		Compressed: strings.HasSuffix(strings.ToLower(n.Name), ".gz"),
+		IsExample:  true,
+		Format:     docs.FormatExample,
 	}
+	DocWorkspace.OpenDocTab(MainTab().CurPane(), entry, false)
+	s.Config.Focus = layout.PanelEditor
 }
 
 func (s *IDEShellState) handleExplorerKey(ke *tcell.EventKey) bool {

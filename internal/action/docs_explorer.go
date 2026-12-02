@@ -53,10 +53,8 @@ func (de *DocsExplorerState) Open(bp *BufPane, initialQuery string) {
 	if initialQuery != "" {
 		de.query = initialQuery
 		de.inPkg = false
-	} else if de.query == "" && bp != nil && bp.Buf != nil {
-		if p := bp.Buf.ActiveProfile(); p != nil {
-			de.query = docs.PackageQueryForProfile(p.ID)
-		}
+	} else {
+		de.query = ""
 	}
 
 	if !de.initialized {
