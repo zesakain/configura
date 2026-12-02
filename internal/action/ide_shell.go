@@ -2,6 +2,7 @@ package action
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -52,9 +53,19 @@ func NewIDEShell() *IDEShellState {
 
 // SyncSettings synchronizes IDEShell configuration from Micro's global settings.
 func (s *IDEShellState) SyncSettings() {
+	if config.ConfigDir != "" {
+		themeDir := filepath.Join(config.ConfigDir, "themes")
+		if entries, err := os.ReadDir(themeDir); err == nil {
+			for _, e := range entries {
+				if !e.IsDir() && strings.HasSuffix(strings.ToLower(e.Name()), ".toml") {
+					_, _ = theme.ImportThemeFile(theme.DefaultRegistry, filepath.Join(themeDir, e.Name()))
+				}
+			}
+		}
+	}
 	if v, ok := config.GetGlobalOption("configura.theme").(string); ok && v != "" {
 		if th, err := theme.DefaultRegistry.SetActive(v); err == nil {
-			th.ApplyToColorscheme(config.Colorscheme)
+			applyThemeEverywhere(th)
 		}
 	}
 	if v, ok := config.GetGlobalOption("configura.ascii").(bool); ok {
@@ -1020,18 +1031,58 @@ func (h *BufPane) LayoutCmd(args []string) {
 	InfoBar.Message("Layout: ", preset)
 }
 
-// ThemeCmd implements `:theme [name]`.
+// ThemeCmd implements `:theme [name|import <path>|export <path>|reset]`.
 func (h *BufPane) ThemeCmd(args []string) {
 	if len(args) == 0 {
-		InfoBar.Message("Active theme: ", theme.DefaultRegistry.Active().ID)
+		ThemeEditor.Open(h)
 		return
 	}
+	switch strings.ToLower(args[0]) {
+	case "reset":
+		th, err := theme.DefaultRegistry.SetActive("cyberpunk-neon")
+		if err != nil {
+			InfoBar.Error(err)
+			return
+		}
+		applyThemeEverywhere(th)
+		config.GlobalSettings["configura.theme"] = th.ID
+		InfoBar.Message("Theme reset to ", th.Name)
+		return
+	case "import":
+		if len(args) < 2 {
+			InfoBar.Error("usage: theme import <file.toml>")
+			return
+		}
+		th, err := theme.ImportThemeFile(theme.DefaultRegistry, args[1])
+		if err != nil {
+			InfoBar.Error(err)
+			return
+		}
+		_, _ = theme.DefaultRegistry.SetActive(th.ID)
+		applyThemeEverywhere(th)
+		config.GlobalSettings["configura.theme"] = th.ID
+		InfoBar.Message("Imported and activated theme: ", th.Name)
+		return
+	case "export":
+		if len(args) < 2 {
+			InfoBar.Error("usage: theme export <file.toml>")
+			return
+		}
+		th := theme.DefaultRegistry.Active()
+		if err := os.WriteFile(args[1], []byte(theme.ExportThemeTOML(th)), 0o644); err != nil {
+			InfoBar.Error(err)
+			return
+		}
+		InfoBar.Message("Exported theme to ", args[1])
+		return
+	}
+
 	th, err := theme.DefaultRegistry.SetActive(args[0])
 	if err != nil {
 		InfoBar.Error(err)
 		return
 	}
-	th.ApplyToColorscheme(config.Colorscheme)
+	applyThemeEverywhere(th)
 	config.GlobalSettings["configura.theme"] = th.ID
 	IDEShell.Log("Theme switched to: " + th.ID)
 	InfoBar.Message("Theme set to ", th.Name)

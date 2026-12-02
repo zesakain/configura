@@ -522,6 +522,7 @@ func DoEvent() {
 	action.ProfileSelector.Display()
 	action.DocsExplorer.Display()
 	action.DocOutlinePopup.Display()
+	action.ThemeEditor.Display()
 	screen.Screen.Show()
 
 	// Check for new events
@@ -563,6 +564,8 @@ func DoEvent() {
 		if resize {
 			action.InfoBar.HandleEvent(event)
 			action.Tabs.HandleEvent(event)
+		} else if action.ThemeEditor.Active {
+			action.ThemeEditor.HandleEvent(event)
 		} else if action.DocsExplorer.Active {
 			action.DocsExplorer.HandleEvent(event)
 		} else if action.DocOutlinePopup.Active {
