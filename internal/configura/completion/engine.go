@@ -232,4 +232,5 @@ func init() {
 	DefaultEngine.Register("unbound", NewDictProvider("unbound", unboundItems))
 	DefaultEngine.Register("apache", NewDictProvider("apache", apacheItems))
 	DefaultEngine.Register("ini", NewINIProvider())
+	initLKS2026Providers(DefaultEngine)
 }

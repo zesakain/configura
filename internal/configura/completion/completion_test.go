@@ -303,6 +303,10 @@ func TestAll16BuiltinsHaveCompletion(t *testing.T) {
 		{"json", `{"a": tr`, "true"},
 		{"toml", "a = tr", "true"},
 		{"ini", "a = tr", "true"},
+		{"haproxy", "default_b", "default_backend"},
+		{"ifupdown", "dns-name", "dns-nameservers"},
+		{"openssl", "subjectAlt", "subjectAltName"},
+		{"sysctl", "net.ipv4.ip_f", "net.ipv4.ip_forward"},
 	}
 
 	for _, tc := range cases {

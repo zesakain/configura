@@ -43,7 +43,7 @@ func TestListByCategory(t *testing.T) {
 	groups := DefaultRegistry.ListByCategory()
 	require.Len(t, groups, len(CategoryOrder))
 	assert.Equal(t, CategoryNetworking, groups[0].Category)
-	assert.Len(t, groups[0].Profiles, 4)
+	assert.Len(t, groups[0].Profiles, 5)
 }
 
 func TestSearchProfiles(t *testing.T) {
@@ -166,6 +166,31 @@ func TestDetectArbitraryFilenames(t *testing.T) {
 				"}",
 			},
 			wantID: "nginx",
+		},
+		{
+			name:     "haproxy in custom file",
+			filename: "lb_cfg",
+			lines: []string{
+				"global",
+				"    daemon",
+				"frontend https_front",
+				"    bind *:443 ssl crt /etc/haproxy/certs/web-bundle.pem",
+				"    default_backend web_servers",
+				"backend web_servers",
+				"    balance roundrobin",
+			},
+			wantID: "haproxy",
+		},
+		{
+			name:     "ifupdown in interfaces",
+			filename: "interfaces",
+			lines: []string{
+				"auto ens18",
+				"iface ens18 inet static",
+				"    address 10.0.1.10/24",
+				"    gateway 10.0.1.254",
+			},
+			wantID: "ifupdown",
 		},
 		{
 			name:     "plain text returns nil",
