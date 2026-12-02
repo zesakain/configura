@@ -140,7 +140,7 @@ func (s *IDEShellState) drawTopBar(r layout.Region, th *theme.Theme, gl theme.Gl
 	}
 
 	left := fmt.Sprintf(" CONFIGURA %s PROJECT: %s", gl.Brand, proj)
-	right := fmt.Sprintf("[%s] [%s] [F6:Prof F8:Tree F9:Intel F11:Docs F12:Panel] ", prof, th.ID)
+	right := fmt.Sprintf("[%s] [%s] [F6/M-r:Prof F8/M-t:Tree F9/M-i:Intel F11/M-d:Docs] ", prof, th.ID)
 
 	drawClippedText(r.X, r.Y, r.W, left, headerSt)
 	if r.W > len(left)+len(right)+2 {
@@ -624,6 +624,10 @@ func (s *IDEShellState) HandleEvent(event tcell.Event) bool {
 		return false
 	}
 
+	if s.handleGlobalPanelShortcut(ke) {
+		return true
+	}
+
 	switch s.Config.Focus {
 	case layout.PanelExplorer:
 		return s.handleExplorerKey(ke)
@@ -631,6 +635,68 @@ func (s *IDEShellState) HandleEvent(event tcell.Event) bool {
 		return s.handleSidebarKey(ke, &s.IntelTab, 3)
 	case layout.PanelBottom:
 		return s.handleSidebarKey(ke, &s.BottomTab, 3)
+	}
+	return false
+}
+
+func (s *IDEShellState) handleGlobalPanelShortcut(ke *tcell.EventKey) bool {
+	if s.promptMode != "" || (s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 && s.docSearchMode) {
+		return false
+	}
+	curPane := (*BufPane)(nil)
+	if Tabs != nil && len(Tabs.List) > 0 {
+		curPane = MainTab().CurPane()
+	}
+	switch ke.Key() {
+	case tcell.KeyF8:
+		if curPane != nil {
+			return curPane.ToggleExplorer()
+		}
+	case tcell.KeyF9:
+		if curPane != nil {
+			return curPane.ToggleIntelligence()
+		}
+	case tcell.KeyF11:
+		if curPane != nil {
+			return curPane.OpenDocsExplorer()
+		}
+	case tcell.KeyF12:
+		if curPane != nil {
+			return curPane.ToggleBottomPanel()
+		}
+	case tcell.KeyF6:
+		if curPane != nil {
+			return curPane.OpenProfileSelector()
+		}
+	case tcell.KeyRune:
+		if ke.Modifiers()&tcell.ModAlt != 0 && curPane != nil {
+			switch ke.Rune() {
+			case 't':
+				return curPane.FocusExplorer()
+			case 'T':
+				return curPane.ToggleExplorer()
+			case 'i':
+				return curPane.FocusIntelligence()
+			case 'I':
+				return curPane.ToggleIntelligence()
+			case 'l':
+				return curPane.NextIntelligenceTab()
+			case 'h':
+				return curPane.PrevIntelligenceTab()
+			case '1':
+				return curPane.IntelTabComp()
+			case '2':
+				return curPane.IntelTabDocs()
+			case '3':
+				return curPane.IntelTabProf()
+			case 'd':
+				return curPane.OpenDocsExplorer()
+			case 'r':
+				return curPane.OpenProfileSelector()
+			case 'o':
+				return curPane.ToggleBottomPanel()
+			}
+		}
 	}
 	return false
 }
@@ -692,8 +758,38 @@ func (s *IDEShellState) handleSidebarKey(ke *tcell.EventKey, tab *int, count int
 		}
 		return true
 	case tcell.KeyRune:
-		if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 && ke.Rune() == '/' {
-			s.docSearchMode = true
+		switch ke.Rune() {
+		case '1':
+			*tab = 0
+		case '2':
+			if count > 1 {
+				*tab = 1
+			}
+		case '3':
+			if count > 2 {
+				*tab = 2
+			}
+		case ']':
+			*tab = (*tab + 1) % count
+		case '[':
+			*tab = (*tab - 1 + count) % count
+		case 'j':
+			if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 && s.DocTree != nil {
+				nodes := s.DocTree.VisibleNodes()
+				if s.DocTree.Selected < len(nodes)-1 {
+					s.DocTree.Selected++
+				}
+			}
+		case 'k':
+			if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 && s.DocTree != nil {
+				if s.DocTree.Selected > 0 {
+					s.DocTree.Selected--
+				}
+			}
+		case '/':
+			if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 {
+				s.docSearchMode = true
+			}
 		}
 		return true
 	}
@@ -771,6 +867,14 @@ func (s *IDEShellState) handleExplorerKey(ke *tcell.EventKey) bool {
 		return true
 	case tcell.KeyRune:
 		switch ke.Rune() {
+		case 'j':
+			if s.Explorer.Selected < len(nodes)-1 {
+				s.Explorer.Selected++
+			}
+		case 'k':
+			if s.Explorer.Selected > 0 {
+				s.Explorer.Selected--
+			}
 		case 'a':
 			s.promptMode = "newfile"
 			s.promptInput = ""
@@ -905,6 +1009,22 @@ func (h *BufPane) ToggleExplorer() bool {
 	IDEShell.Config.ShowExplorer = !IDEShell.Config.ShowExplorer
 	if !IDEShell.Config.ShowExplorer && IDEShell.Config.Focus == layout.PanelExplorer {
 		IDEShell.Config.Focus = layout.PanelEditor
+	}
+	if Tabs != nil {
+		Tabs.Resize()
+	}
+	return true
+}
+
+// FocusExplorer opens the Project Explorer if hidden and toggles focus with the editor.
+func (h *BufPane) FocusExplorer() bool {
+	if !IDEShell.Config.ShowExplorer {
+		IDEShell.Config.ShowExplorer = true
+		IDEShell.Config.Focus = layout.PanelExplorer
+	} else if IDEShell.Config.Focus == layout.PanelExplorer {
+		IDEShell.Config.Focus = layout.PanelEditor
+	} else {
+		IDEShell.Config.Focus = layout.PanelExplorer
 	}
 	if Tabs != nil {
 		Tabs.Resize()

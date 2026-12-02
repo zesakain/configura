@@ -880,6 +880,7 @@ var BufKeyActions = map[string]BufKeyAction{
 	"OpenProfileSelector":       (*BufPane).OpenProfileSelector,
 	"ConfiguraComplete":         (*BufPane).ConfiguraComplete,
 	"ToggleExplorer":            (*BufPane).ToggleExplorer,
+	"FocusExplorer":             (*BufPane).FocusExplorer,
 	"ToggleIntelligence":        (*BufPane).ToggleIntelligence,
 	"FocusIntelligence":         (*BufPane).FocusIntelligence,
 	"NextIntelligenceTab":       (*BufPane).NextIntelligenceTab,

@@ -93,4 +93,21 @@ func TestIntelligenceTabShortcuts(t *testing.T) {
 	assert.Equal(t, layout.PanelIntelligence, IDEShell.Config.Focus)
 	assert.True(t, bp.FocusIntelligence())
 	assert.Equal(t, layout.PanelEditor, IDEShell.Config.Focus)
+
+	assert.True(t, bp.FocusExplorer())
+	assert.Equal(t, layout.PanelExplorer, IDEShell.Config.Focus)
+	assert.True(t, bp.FocusExplorer())
+	assert.Equal(t, layout.PanelEditor, IDEShell.Config.Focus)
+
+	// Intelligence tab switching via 1/2/3 and ]/[ while focused
+	IDEShell.Config.Focus = layout.PanelIntelligence
+	IDEShell.IntelTab = 0
+	assert.True(t, IDEShell.HandleEvent(tcell.NewEventKey(tcell.KeyRune, '2', tcell.ModNone, "")))
+	assert.Equal(t, 1, IDEShell.IntelTab)
+	assert.True(t, IDEShell.HandleEvent(tcell.NewEventKey(tcell.KeyRune, ']', tcell.ModNone, "")))
+	assert.Equal(t, 2, IDEShell.IntelTab)
+	assert.True(t, IDEShell.HandleEvent(tcell.NewEventKey(tcell.KeyRune, '[', tcell.ModNone, "")))
+	assert.Equal(t, 1, IDEShell.IntelTab)
+	assert.True(t, IDEShell.HandleEvent(tcell.NewEventKey(tcell.KeyEsc, 0, tcell.ModNone, "")))
+	assert.Equal(t, layout.PanelEditor, IDEShell.Config.Focus)
 }
