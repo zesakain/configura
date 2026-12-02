@@ -1,0 +1,7 @@
+configura (0.1.0) unstable; urgency=medium
+
+  * Initial Debian package release of Configura Linux Configuration IDE.
+  * Includes deep contextual autocompletion engine, 36 declarative knowledge
+    packs, local documentation explorer, and safe dry-run validators.
+
+ -- zesakain <zesakain@gmail.com>  Wed, 02 Dec 2026 12:00:00 +0700

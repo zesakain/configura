@@ -1,0 +1,15 @@
+Package: configura
+Version: @VERSION@
+Section: editors
+Priority: optional
+Architecture: @ARCH@
+Maintainer: zesakain <zesakain@gmail.com>
+Homepage: https://github.com/zesakain/configura
+Installed-Size: @INSTALLED_SIZE@
+Recommends: xclip | xsel | wl-clipboard
+Description: Linux-native Configuration IDE
+ Configura is a terminal-based Linux Configuration IDE built on Micro.
+ It provides profile detection, syntax highlighting, grammar- and
+ context-aware autocompletion, static diagnostics, safe dry-run
+ validation, and integrated local system documentation for networking,
+ mail, directory services, VPN, container, and IaC configurations.

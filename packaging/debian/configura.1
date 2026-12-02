@@ -1,0 +1,47 @@
+.TH CONFIGURA 1 "December 2026" "Configura" "User Commands"
+.SH NAME
+configura \- Linux-native terminal Configuration IDE
+.SH SYNOPSIS
+.B configura
+[\fIOPTIONS\fR] [\fIFILE\fR...]
+.SH DESCRIPTION
+.B configura
+is a terminal-based Linux Configuration IDE built on the Micro editor.
+It provides automatic configuration profile detection, grammar- and context-aware
+autocompletion, static diagnostics, safe external dry-run validation
+(\fB:validate\fR), and an interactive local Documentation Explorer (\fBF11\fR).
+.SH OPTIONS
+.TP
+.B \-\-version
+Print version, commit hash, and compile date, then exit.
+.TP
+.B \-config\-dir \fIDIR\fR
+Specify a custom configuration directory (defaults to \fI~/.config/configura\fR).
+.SH KEYBINDINGS
+.TP
+.B F5 / Ctrl+Space
+Open inline context-aware autocompletion.
+.TP
+.B F6
+Select configuration profile.
+.TP
+.B F8
+Toggle project file explorer.
+.TP
+.B F9
+Toggle Intelligence side panel.
+.TP
+.B F11
+Open Local System Documentation Explorer.
+.SH FILES
+.TP
+.I ~/.config/configura/
+User configuration and settings.
+.TP
+.I ~/.local/share/configura/
+User data and persisted state.
+.TP
+.I ~/.cache/configura/
+User cache files.
+.SH SEE ALSO
+.BR micro (1)

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Configura
+GenericName=Linux Configuration IDE
+Comment=Terminal-based Linux Configuration IDE
+Type=Application
+Categories=Utility;TextEditor;Development;
+Keywords=config;editor;syntax;terminal;linux;ide;
+Exec=configura %F
+StartupNotify=false
+Terminal=true
+MimeType=text/plain;application/x-yaml;application/json;text/x-ini;

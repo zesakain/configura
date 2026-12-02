@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "configure" ] || [ "$1" = "abort-upgrade" ]; then
+    if command -v update-alternatives >/dev/null 2>&1; then
+        update-alternatives --install /usr/bin/editor editor /usr/bin/configura 40 \
+            --slave /usr/share/man/man1/editor.1.gz editor.1.gz \
+            /usr/share/man/man1/configura.1.gz
+    fi
+fi

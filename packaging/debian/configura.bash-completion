@@ -1,0 +1,13 @@
+# bash completion for configura
+
+_configura_completions()
+{
+    local cur="${COMP_WORDS[COMP_CWORD]}"
+    if [[ "$cur" == -* ]]; then
+        COMPREPLY=( $(compgen -W "-version --version -clean -config-dir -options -debug -profile -plugin -readonly" -- "$cur") )
+        return 0
+    fi
+    COMPREPLY=( $(compgen -f -- "$cur") )
+}
+
+complete -F _configura_completions configura
