@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPO="${CONFIGURA_REPO:-zesakain/configura}"
-CHANNEL="stable" # stable | nightly
+CHANNEL="auto"   # auto | stable | nightly
 VERSION=""
 METHOD="auto"    # auto | deb | tarball
 USER_ONLY=0
@@ -17,7 +17,7 @@ Usage:
   install.sh [options]
 
 Options:
-  --channel <name>  Release channel: stable | nightly (default: stable).
+  --channel <name>  Release channel: auto | stable | nightly (default: auto).
   --nightly         Shorthand for --channel nightly.
   --version <tag>   Install a specific release tag (e.g. v1.0.0).
   --user            Install to ~/.local/bin/configura without root/sudo.
@@ -31,7 +31,7 @@ EOF
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --channel)
-            CHANNEL="${2:-stable}"
+            CHANNEL="${2:-auto}"
             shift 2
             ;;
         --nightly)
@@ -76,9 +76,19 @@ if [[ "$USER_ONLY" -eq 1 && "$SYSTEM_WIDE" -eq 1 ]]; then
     exit 1
 fi
 
-if [[ "$CHANNEL" != "stable" && "$CHANNEL" != "nightly" ]]; then
-    echo "Invalid channel: $CHANNEL (must be stable or nightly)." >&2
+if [[ "$CHANNEL" != "auto" && "$CHANNEL" != "stable" && "$CHANNEL" != "nightly" ]]; then
+    echo "Invalid channel: $CHANNEL (must be auto, stable, or nightly)." >&2
     exit 1
+fi
+
+# User-friendly default scope: root -> system-wide, non-root -> ~/.local/bin
+if [[ "$USER_ONLY" -eq 0 && "$SYSTEM_WIDE" -eq 0 ]]; then
+    if [[ "$(id -u)" -eq 0 ]]; then
+        SYSTEM_WIDE=1
+    else
+        USER_ONLY=1
+        METHOD="tarball"
+    fi
 fi
 
 OS="$(uname -s)"
@@ -107,12 +117,21 @@ if [[ -n "$VERSION" ]]; then
     RELEASE_TAG="$VERSION"
 elif [[ "$CHANNEL" == "nightly" ]]; then
     RELEASE_TAG="nightly"
-else
+elif [[ "$CHANNEL" == "stable" ]]; then
     API_URL="https://api.github.com/repos/${REPO}/releases/latest"
     RELEASE_TAG="$(curl -fsSL "$API_URL" 2>/dev/null | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1 || true)"
     if [[ -z "$RELEASE_TAG" ]]; then
         echo "No stable release found for ${REPO}. Use --nightly to install the nightly build." >&2
         exit 1
+    fi
+else
+    # auto: prefer latest stable release, fall back to latest available release (e.g. nightly)
+    RELEASE_TAG="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1 || true)"
+    if [[ -z "$RELEASE_TAG" ]]; then
+        RELEASE_TAG="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases?per_page=5" 2>/dev/null | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1 || true)"
+    fi
+    if [[ -z "$RELEASE_TAG" ]]; then
+        RELEASE_TAG="nightly"
     fi
 fi
 
@@ -158,11 +177,6 @@ ASSET_URL="${BASE_URL}/${ASSET}"
 echo "==> Channel: ${CHANNEL} | Tag: ${RELEASE_TAG} | Arch: ${ARCH} | Method: ${METHOD}"
 echo "==> Asset:   ${ASSET_URL}"
 
-if [[ "$DRY_RUN" -eq 1 ]]; then
-    echo "[dry-run] Would download ${ASSET}, verify SHA256, and install (user_only=${USER_ONLY})."
-    exit 0
-fi
-
 echo "==> Downloading ${ASSET}..."
 curl -fL --progress-bar "$ASSET_URL" -o "${TMP_DIR}/${ASSET}"
 
@@ -175,15 +189,14 @@ if [[ "$USER_ONLY" -eq 1 ]]; then
     mkdir -p "$DEST_DIR"
     install -m 0755 "${TMP_DIR}/configura" "${DEST_DIR}/configura"
     echo "==> Installed to ${DEST_DIR}/configura (user configurations untouched)."
+    if [[ ":${PATH}:" != *":${DEST_DIR}:"* ]]; then
+        echo "==> Note: add ${DEST_DIR} to PATH: export PATH=\"\$HOME/.local/bin:\$PATH\""
+    fi
     exit 0
 fi
 
 if [[ "$(id -u)" -ne 0 ]]; then
-    if [[ "$SYSTEM_WIDE" -eq 1 ]]; then
-        echo "System-wide installation requires root privileges. Re-run with sudo or use --user." >&2
-        exit 1
-    fi
-    echo "Not running as root; pass --user for ~/.local/bin or run with sudo --system for system-wide install." >&2
+    echo "System-wide installation requires root privileges. Re-run with sudo or use --user." >&2
     exit 1
 fi
 
