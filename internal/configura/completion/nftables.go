@@ -79,6 +79,7 @@ func detectNftState(lines []string, curLine int, beforeCursor string) nftState {
 		start = limit - 20000
 	}
 
+	var pendingHeader string
 	for i := start; i <= limit; i++ {
 		line := ""
 		if i < len(lines) {
@@ -99,6 +100,10 @@ func detectNftState(lines []string, curLine int, beforeCursor string) nftState {
 			switch trimmed[idx] {
 			case '{':
 				header := strings.TrimSpace(trimmed[segStart:idx])
+				if header == "" && pendingHeader != "" {
+					header = pendingHeader
+				}
+				pendingHeader = ""
 				parent := stack[len(stack)-1]
 				next := inferNftChildFrame(header, parent)
 				stack = append(stack, next)
@@ -113,6 +118,7 @@ func detectNftState(lines []string, curLine int, beforeCursor string) nftState {
 			case '}':
 				bodySeg := strings.TrimSpace(trimmed[segStart:idx])
 				updateNftChainProps(&st, bodySeg, stack[len(stack)-1].kind)
+				pendingHeader = ""
 				if len(stack) > 1 {
 					popped := stack[len(stack)-1]
 					stack = stack[:len(stack)-1]
@@ -127,6 +133,13 @@ func detectNftState(lines []string, curLine int, beforeCursor string) nftState {
 		if segStart < len(trimmed) {
 			tail := strings.TrimSpace(trimmed[segStart:])
 			updateNftChainProps(&st, tail, stack[len(stack)-1].kind)
+			if i < limit && !strings.HasSuffix(tail, ";") {
+				pendingHeader = tail
+			} else {
+				pendingHeader = ""
+			}
+		} else {
+			pendingHeader = ""
 		}
 	}
 
@@ -234,51 +247,6 @@ func matchNftSubExpression(tokens []string, st nftState, rawBefore string) []Ite
 	}
 	last := tokens[n-1]
 
-	if st.block == nftBlockTop && (last == "table" || last == "chain" || last == "set" || last == "map") {
-		return nftFamilyItems
-	}
-
-	if st.block == nftBlockChain {
-		if n >= 2 && tokens[n-2] == "ct" && last == "state" {
-			return nftCtStateValues
-		}
-		if n >= 2 && tokens[n-2] == "reject" && last == "with" {
-			return nftRejectWithValues
-		}
-		switch last {
-		case "type":
-			return compatibleNftChainTypes(st.tableFamily)
-		case "hook":
-			return compatibleNftHooks(st.tableFamily, st.chainType)
-		case "priority":
-			return compatibleNftPriorities(st.chainType, st.chainHook)
-		case "policy":
-			return nftPolicyItems
-		case "ip":
-			return nftIPFields
-		case "ip6":
-			return nftIP6Fields
-		case "tcp":
-			return nftTCPFields
-		case "udp":
-			return nftUDPFields
-		case "icmp", "icmpv6":
-			return nftICMPFields
-		case "ct":
-			return nftCTFields
-		case "meta":
-			return nftMetaFields
-		case "limit":
-			return nftLimitFields
-		case "reject":
-			return nftRejectFields
-		case "log":
-			return nftLogFields
-		case "quota":
-			return nftQuotaFields
-		}
-	}
-
 	if st.block == nftBlockSet {
 		switch last {
 		case "type":
@@ -286,6 +254,51 @@ func matchNftSubExpression(tokens []string, st nftState, rawBefore string) []Ite
 		case "flags":
 			return nftSetFlagValues
 		}
+		return nil
+	}
+
+	if st.block == nftBlockTop && (last == "table" || last == "chain" || last == "set" || last == "map") {
+		return nftFamilyItems
+	}
+
+	// Support chain/rule parameter-value completion both inside chain {} and in incomplete/recovery contexts.
+	if n >= 2 && tokens[n-2] == "ct" && last == "state" {
+		return nftCtStateValues
+	}
+	if n >= 2 && tokens[n-2] == "reject" && last == "with" {
+		return nftRejectWithValues
+	}
+	switch last {
+	case "type":
+		return compatibleNftChainTypes(st.tableFamily)
+	case "hook":
+		return compatibleNftHooks(st.tableFamily, st.chainType)
+	case "priority":
+		return compatibleNftPriorities(st.chainType, st.chainHook)
+	case "policy":
+		return nftPolicyItems
+	case "ip":
+		return nftIPFields
+	case "ip6":
+		return nftIP6Fields
+	case "tcp":
+		return nftTCPFields
+	case "udp":
+		return nftUDPFields
+	case "icmp", "icmpv6":
+		return nftICMPFields
+	case "ct":
+		return nftCTFields
+	case "meta":
+		return nftMetaFields
+	case "limit":
+		return nftLimitFields
+	case "reject":
+		return nftRejectFields
+	case "log":
+		return nftLogFields
+	case "quota":
+		return nftQuotaFields
 	}
 
 	return nil

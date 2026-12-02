@@ -70,6 +70,7 @@ func AnalyzeContext(ctx Context) SyntaxContext {
 
 	var blockStack []string
 	var lastSection string
+	var pendingHeader string
 	for i := startLine; i <= lineIdx && i < len(ctx.Lines); i++ {
 		line := ctx.Lines[i]
 		if i == ctx.LineNumber {
@@ -86,16 +87,30 @@ func AnalyzeContext(ctx Context) SyntaxContext {
 		}
 
 		// Handle multiple '{' or '}' on the same line segment-by-segment.
+		hasBrace := false
 		for _, ch := range []byte(trimmed) {
 			switch ch {
 			case '{':
-				name := extractBlockNameBeforeBrace(trimmed, blockStack)
+				hasBrace = true
+				src := trimmed
+				if strings.HasPrefix(src, "{") && pendingHeader != "" {
+					src = pendingHeader + " {"
+				}
+				pendingHeader = ""
+				name := extractBlockNameBeforeBrace(src, blockStack)
 				blockStack = append(blockStack, name)
 			case '}':
+				hasBrace = true
+				pendingHeader = ""
 				if len(blockStack) > 0 {
 					blockStack = blockStack[:len(blockStack)-1]
 				}
 			}
+		}
+		if !hasBrace && i < lineIdx && !strings.HasSuffix(trimmed, ";") {
+			pendingHeader = trimmed
+		} else if hasBrace {
+			pendingHeader = ""
 		}
 	}
 

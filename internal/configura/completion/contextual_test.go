@@ -30,6 +30,31 @@ func TestNftablesDeepContextualCompletion(t *testing.T) {
 		assert.Subset(t, labels, []string{"inet", "ip", "ip6", "arp", "bridge", "netdev"})
 	})
 
+	t.Run("next-line brace style and incomplete table-level type recovery", func(t *testing.T) {
+		lines := []string{
+			"flush ruleset",
+			"table ip nat",
+			"{",
+			"  type ",
+			"}",
+		}
+		labels := completeLabels("nftables", lines, 3, len(lines[3]))
+		assert.Subset(t, labels, []string{"filter", "nat", "route"})
+
+		lines2 := []string{
+			"table ip nat",
+			"{",
+			"  chain prerouting",
+			"  {",
+			"    type nat hook ",
+			"  }",
+			"}",
+		}
+		hooks := completeLabels("nftables", lines2, 4, len(lines2[4]))
+		assert.Subset(t, hooks, []string{"prerouting", "postrouting"})
+		assert.NotContains(t, hooks, "forward")
+	})
+
 	t.Run("single-line nested table and chain type", func(t *testing.T) {
 		lines := []string{"table inet filter { chain input { type "}
 		labels := completeLabels("nftables", lines, 0, len(lines[0]))
