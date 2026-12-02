@@ -523,6 +523,8 @@ func DoEvent() {
 	action.DocsExplorer.Display()
 	action.DocOutlinePopup.Display()
 	action.ThemeEditor.Display()
+	action.CommandPalette.Display()
+	action.ShortcutHelp.Display()
 	screen.Screen.Show()
 
 	// Check for new events
@@ -564,6 +566,12 @@ func DoEvent() {
 		if resize {
 			action.InfoBar.HandleEvent(event)
 			action.Tabs.HandleEvent(event)
+		} else if action.NavController.HandleEvent(event) {
+			// Consumed by two-step navigation prefix
+		} else if action.CommandPalette.Active {
+			action.CommandPalette.HandleEvent(event)
+		} else if action.ShortcutHelp.Active {
+			action.ShortcutHelp.HandleEvent(event)
 		} else if action.ThemeEditor.Active {
 			action.ThemeEditor.HandleEvent(event)
 		} else if action.DocsExplorer.Active {

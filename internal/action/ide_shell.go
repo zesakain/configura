@@ -20,12 +20,13 @@ import (
 
 // IDEShellState coordinates Configura's cyberpunk IDE chrome, panels, and explorer.
 type IDEShellState struct {
-	Config    layout.Config
-	Layout    layout.Layout
-	Explorer  *explorer.Tree
-	DocTree   *explorer.Tree
-	IntelTab  int // 0: Completion, 1: Docs, 2: Profile
-	BottomTab int // 0: Output, 1: Problems, 2: Logs
+	Config             layout.Config
+	Layout             layout.Layout
+	Explorer           *explorer.Tree
+	DocTree            *explorer.Tree
+	IntelTab           int // 0: Completion, 1: Docs, 2: Profile
+	BottomTab          int // 0: Output, 1: Problems, 2: Logs
+	bottomDiagSelected int
 
 	intelDocListY   int
 	intelDocSearchY int
@@ -140,7 +141,13 @@ func (s *IDEShellState) drawTopBar(r layout.Region, th *theme.Theme, gl theme.Gl
 	}
 
 	left := fmt.Sprintf(" CONFIGURA %s PROJECT: %s", gl.Brand, proj)
-	right := fmt.Sprintf("[%s] [%s] [C-\\:Tree C-]:Intel C-^:Tab C-/:Comp] ", prof, th.ID)
+	right := fmt.Sprintf("[%s] [%s] [F6:Prof F8:Tree F9:Intel F11:Docs] ", prof, th.ID)
+	if NavController.PrefixActive {
+		right = "[" + NavController.StatusBanner() + "] "
+	} else if NavController.IsNoVNCEnabled() {
+		p := NavController.PrefixLabel()
+		right = fmt.Sprintf("[%s] [%s] [%s p:Palette %s e:Tree %s i:Intel %s ?:Keys] ", prof, th.ID, p, p, p, p)
+	}
 
 	drawClippedText(r.X, r.Y, r.W, left, headerSt)
 	if r.W > len(left)+len(right)+2 {
@@ -501,6 +508,10 @@ func (s *IDEShellState) drawBottom(r layout.Region, th *theme.Theme, gl theme.Gl
 			if d.Severity == 0 {
 				st = th.StyleError()
 			}
+			if focused && i == s.bottomDiagSelected {
+				st = th.StyleSelection()
+				fillRect(r.X+1, bodyY+i, r.W-2, 1, ' ', st)
+			}
 			line := fmt.Sprintf("[%s] L%d:%d %s (%s)", d.Severity.Tag(), d.Line+1, d.Column+1, d.Message, d.Code)
 			drawClippedText(r.X+1, bodyY+i, r.W-2, line, st)
 		}
@@ -748,6 +759,8 @@ func (s *IDEShellState) handleSidebarKey(ke *tcell.EventKey, tab *int, count int
 			if s.DocTree.Selected > 0 {
 				s.DocTree.Selected--
 			}
+		} else if s.Config.Focus == layout.PanelBottom && s.BottomTab == 1 && s.bottomDiagSelected > 0 {
+			s.bottomDiagSelected--
 		}
 		return true
 	case tcell.KeyDown:
@@ -756,11 +769,20 @@ func (s *IDEShellState) handleSidebarKey(ke *tcell.EventKey, tab *int, count int
 			if s.DocTree.Selected < len(nodes)-1 {
 				s.DocTree.Selected++
 			}
+		} else if s.Config.Focus == layout.PanelBottom && s.BottomTab == 1 {
+			if Tabs != nil && len(Tabs.List) > 0 && MainTab().CurPane() != nil && MainTab().CurPane().Buf != nil {
+				diags := MainTab().CurPane().Buf.Diagnostics()
+				if s.bottomDiagSelected < len(diags)-1 {
+					s.bottomDiagSelected++
+				}
+			}
 		}
 		return true
 	case tcell.KeyEnter:
 		if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 && s.DocTree != nil {
 			s.activateDocTreeNode(s.DocTree.Selected)
+		} else if s.Config.Focus == layout.PanelBottom && s.BottomTab == 1 {
+			s.jumpToSelectedBottomProblem()
 		}
 		return true
 	case tcell.KeyRune:
@@ -785,12 +807,21 @@ func (s *IDEShellState) handleSidebarKey(ke *tcell.EventKey, tab *int, count int
 				if s.DocTree.Selected < len(nodes)-1 {
 					s.DocTree.Selected++
 				}
+			} else if s.Config.Focus == layout.PanelBottom && s.BottomTab == 1 {
+				if Tabs != nil && len(Tabs.List) > 0 && MainTab().CurPane() != nil && MainTab().CurPane().Buf != nil {
+					diags := MainTab().CurPane().Buf.Diagnostics()
+					if s.bottomDiagSelected < len(diags)-1 {
+						s.bottomDiagSelected++
+					}
+				}
 			}
 		case 'k':
 			if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 && s.DocTree != nil {
 				if s.DocTree.Selected > 0 {
 					s.DocTree.Selected--
 				}
+			} else if s.Config.Focus == layout.PanelBottom && s.BottomTab == 1 && s.bottomDiagSelected > 0 {
+				s.bottomDiagSelected--
 			}
 		case '/':
 			if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 {
@@ -800,6 +831,21 @@ func (s *IDEShellState) handleSidebarKey(ke *tcell.EventKey, tab *int, count int
 		return true
 	}
 	return true
+}
+
+func (s *IDEShellState) jumpToSelectedBottomProblem() {
+	if Tabs == nil || len(Tabs.List) == 0 || MainTab().CurPane() == nil || MainTab().CurPane().Buf == nil {
+		return
+	}
+	pane := MainTab().CurPane()
+	diags := pane.Buf.Diagnostics()
+	if s.bottomDiagSelected < 0 || s.bottomDiagSelected >= len(diags) {
+		return
+	}
+	d := diags[s.bottomDiagSelected]
+	pane.Cursor.GotoLoc(buffer.Loc{X: d.Column, Y: d.Line})
+	pane.Relocate()
+	NavController.SetFocus(FocusEditor)
 }
 
 func (s *IDEShellState) activateDocTreeNode(idx int) {

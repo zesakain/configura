@@ -85,6 +85,9 @@ func InitCommands() {
 		"coverage":    {(*BufPane).IntelCoverageCmd, nil},
 		"relations":   {(*BufPane).RelationsCmd, nil},
 		"knowledge":   {(*BufPane).KnowledgeCmd, KnowledgeComplete},
+		"palette":     {(*BufPane).CommandPaletteCmd, nil},
+		"keys":        {(*BufPane).ShortcutHelpCmd, nil},
+		"shortcuts":   {(*BufPane).ShortcutHelpCmd, nil},
 	}
 }
 
