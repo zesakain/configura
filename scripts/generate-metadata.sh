@@ -4,6 +4,10 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+if command -v git >/dev/null 2>&1; then
+    git config --global --add safe.directory "$ROOT_DIR" >/dev/null 2>&1 || true
+fi
+
 WRITE_GH_OUTPUT=0
 if [[ "${1:-}" == "--github-output" ]]; then
     WRITE_GH_OUTPUT=1

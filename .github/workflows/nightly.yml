@@ -36,6 +36,7 @@ jobs:
           apt-get install -y --no-install-recommends ca-certificates curl git dpkg lintian binutils gzip tar
           curl -fsSL https://go.dev/dl/go1.23.6.linux-amd64.tar.gz | tar -C /usr/local -xz
           echo "/usr/local/go/bin" >> "$GITHUB_PATH"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Build and package (${{ matrix.arch }})
         env:
