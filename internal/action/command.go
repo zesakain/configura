@@ -79,6 +79,7 @@ func InitCommands() {
 		"diagnostics": {(*BufPane).DiagnosticsCmd, nil},
 		"problems":    {(*BufPane).DiagnosticsCmd, nil},
 		"correction":  {(*BufPane).CorrectionCmd, nil},
+		"docs":        {(*BufPane).DocsCmd, DocsComplete},
 	}
 }
 

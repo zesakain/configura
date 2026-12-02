@@ -100,6 +100,7 @@ var bufdefaults = map[string]string{
 	"F9":        "ToggleIntelligence",
 	"CtrlSpace": "ConfiguraComplete",
 	"F10":       "Quit",
+	"F11":       "OpenDocsExplorer",
 	"F12":       "ToggleBottomPanel",
 	"Esc":       "Escape,Deselect,ClearInfo,RemoveAllMultiCursors,UnhighlightSearch",
 

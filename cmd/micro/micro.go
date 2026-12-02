@@ -520,6 +520,7 @@ func DoEvent() {
 	action.CompletionPopup.Display()
 	action.QuickFixPopup.Display()
 	action.ProfileSelector.Display()
+	action.DocsExplorer.Display()
 	screen.Screen.Show()
 
 	// Check for new events
@@ -561,6 +562,8 @@ func DoEvent() {
 		if resize {
 			action.InfoBar.HandleEvent(event)
 			action.Tabs.HandleEvent(event)
+		} else if action.DocsExplorer.Active {
+			action.DocsExplorer.HandleEvent(event)
 		} else if action.ProfileSelector.Active {
 			action.ProfileSelector.HandleEvent(event)
 		} else if action.QuickFixPopup.Active && action.QuickFixPopup.HandleEvent(event) {

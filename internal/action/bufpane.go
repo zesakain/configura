@@ -879,6 +879,7 @@ var BufKeyActions = map[string]BufKeyAction{
 	"ToggleIntelligence":        (*BufPane).ToggleIntelligence,
 	"ToggleBottomPanel":         (*BufPane).ToggleBottomPanel,
 	"ConfiguraQuickFix":         (*BufPane).ConfiguraQuickFix,
+	"OpenDocsExplorer":          (*BufPane).OpenDocsExplorer,
 	"ToggleDiffGutter":          (*BufPane).ToggleDiffGutter,
 	"ToggleRuler":               (*BufPane).ToggleRuler,
 	"ToggleHighlightSearch":     (*BufPane).ToggleHighlightSearch,
