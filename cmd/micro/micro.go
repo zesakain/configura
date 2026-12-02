@@ -521,6 +521,7 @@ func DoEvent() {
 	action.QuickFixPopup.Display()
 	action.ProfileSelector.Display()
 	action.DocsExplorer.Display()
+	action.DocOutlinePopup.Display()
 	screen.Screen.Show()
 
 	// Check for new events
@@ -564,6 +565,8 @@ func DoEvent() {
 			action.Tabs.HandleEvent(event)
 		} else if action.DocsExplorer.Active {
 			action.DocsExplorer.HandleEvent(event)
+		} else if action.DocOutlinePopup.Active {
+			action.DocOutlinePopup.HandleEvent(event)
 		} else if action.ProfileSelector.Active {
 			action.ProfileSelector.HandleEvent(event)
 		} else if action.QuickFixPopup.Active && action.QuickFixPopup.HandleEvent(event) {

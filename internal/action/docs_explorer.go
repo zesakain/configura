@@ -285,6 +285,11 @@ func (de *DocsExplorerState) openCurrentEntry(readOnly, split bool) {
 	if !ok || de.pane == nil {
 		return
 	}
+	if readOnly {
+		DocWorkspace.OpenDocTab(de.pane, entry, split)
+		de.Close()
+		return
+	}
 	txt, err := docs.ReadEntry(context.Background(), entry, 2<<20)
 	if err != nil {
 		if InfoBar != nil {
@@ -292,24 +297,14 @@ func (de *DocsExplorerState) openCurrentEntry(readOnly, split bool) {
 		}
 		return
 	}
-	bt := buffer.BTDefault
-	if readOnly {
-		bt = buffer.BTHelp
+	name := "copy-" + strings.TrimSuffix(entry.Title, ".gz")
+	buf := buffer.NewBufferFromString(txt, name, buffer.BTDefault)
+	if ft := docs.SyntaxHintForEntry(entry); ft != "" {
+		buf.Settings["filetype"] = ft
+		buf.UpdateRules()
 	}
-	name := entry.Package + "/" + entry.Title
-	if !readOnly {
-		name = "copy-" + strings.TrimSuffix(entry.Title, ".gz")
-	}
-	buf := buffer.NewBufferFromString(txt, name, bt)
-	if readOnly {
-		buf.Type.Readonly = true
-	}
-	if split {
-		de.pane.VSplitIndex(buf, true)
-	} else {
-		de.pane.AddTab()
-		MainTab().CurPane().OpenBuffer(buf)
-	}
+	de.pane.AddTab()
+	MainTab().CurPane().OpenBuffer(buf)
 	de.Close()
 }
 
@@ -484,7 +479,7 @@ func (h *BufPane) OpenDocsExplorer() bool {
 	return true
 }
 
-// DocsCmd implements `:docs [search <q>|open <pkg>|refresh]`.
+// DocsCmd implements `:docs [search|open|open-file|refresh|tabs|close|outline|back|forward|split|search-current]`.
 func (h *BufPane) DocsCmd(args []string) {
 	if len(args) == 0 {
 		DocsExplorer.Open(h, "")
@@ -503,6 +498,42 @@ func (h *BufPane) DocsCmd(args []string) {
 			DocsExplorer.inPkg = true
 			DocsExplorer.loadPreview()
 		}
+	case "open-file":
+		if len(args) < 2 {
+			InfoBar.Error("usage: docs open-file <path>")
+			return
+		}
+		DocWorkspace.OpenFileSafe(h, args[1])
+	case "tabs":
+		list := DocWorkspace.Manager.List()
+		if len(list) == 0 {
+			InfoBar.Message("No open documentation tabs")
+			return
+		}
+		names := make([]string, len(list))
+		for i, m := range list {
+			names[i] = m.Title
+		}
+		InfoBar.Message("DOC tabs: ", strings.Join(names, " | "))
+	case "close":
+		if !DocWorkspace.CloseActive(h) {
+			InfoBar.Message("Active tab is not a documentation tab")
+		}
+	case "outline":
+		DocOutlinePopup.Open(h)
+	case "back":
+		DocWorkspace.Back(h)
+	case "forward":
+		DocWorkspace.Forward(h)
+	case "split":
+		h.OpenContextualDocs()
+	case "search-current":
+		q := strings.Join(args[1:], " ")
+		if q == "" {
+			h.Find()
+			return
+		}
+		h.Buf.FindNext(q, h.Buf.Start(), h.Buf.End(), h.Buf.GetActiveCursor().Loc, true, false)
 	default:
 		DocsExplorer.Open(h, strings.Join(args, " "))
 	}
@@ -512,7 +543,7 @@ func (h *BufPane) DocsCmd(args []string) {
 func DocsComplete(b *buffer.Buffer) ([]string, []string) {
 	input, _ := b.GetArg()
 	q := strings.ToLower(strings.TrimSpace(input))
-	subs := []string{"search", "open", "refresh"}
+	subs := []string{"search", "open", "open-file", "refresh", "tabs", "close", "outline", "back", "forward", "split", "search-current"}
 	var out []string
 	for _, s := range subs {
 		if q == "" || strings.HasPrefix(s, q) {
