@@ -237,4 +237,6 @@ func init() {
 	DefaultEngine.Register("sysctl", NewDictProvider("sysctl", sysctlItems))
 	DefaultEngine.Register("openssl", NewDictProvider("openssl", opensslItems))
 	DefaultEngine.Register("roundcube", NewDictProvider("roundcube", roundcubeItems))
+	DefaultEngine.Register("openssh", NewKnowledgeProvider("openssh"))
+	DefaultEngine.Register("systemd", NewKnowledgeProvider("systemd"))
 }

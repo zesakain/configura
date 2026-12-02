@@ -80,6 +80,10 @@ func InitCommands() {
 		"problems":    {(*BufPane).DiagnosticsCmd, nil},
 		"correction":  {(*BufPane).CorrectionCmd, nil},
 		"docs":        {(*BufPane).DocsCmd, DocsComplete},
+		"validate":    {(*BufPane).ValidateCmd, nil},
+		"intel":       {(*BufPane).IntelCoverageCmd, nil},
+		"coverage":    {(*BufPane).IntelCoverageCmd, nil},
+		"relations":   {(*BufPane).RelationsCmd, nil},
 	}
 }
 

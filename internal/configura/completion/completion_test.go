@@ -308,6 +308,8 @@ func TestAll16BuiltinsHaveCompletion(t *testing.T) {
 		{"sysctl", "net.ipv4", "net.ipv4.ip_forward"},
 		{"openssl", "subjectA", "subjectAltName"},
 		{"roundcube", "imap", "$config['imap_host']"},
+		{"openssh", "PermitR", "PermitRootLogin"},
+		{"systemd", "ExecS", "ExecStart"},
 	}
 
 	for _, tc := range cases {

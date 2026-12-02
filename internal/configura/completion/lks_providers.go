@@ -1,6 +1,61 @@
 package completion
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/micro-editor/micro/v2/internal/configura/intelligence"
+)
+
+// KnowledgeProvider bridges declarative YAML SoftwareKnowledge packs into completion.Engine.
+type KnowledgeProvider struct {
+	id string
+}
+
+// NewKnowledgeProvider creates a completion provider backed by intelligence.DefaultCatalog.
+func NewKnowledgeProvider(id string) *KnowledgeProvider {
+	return &KnowledgeProvider{id: id}
+}
+
+// ID returns the provider identifier.
+func (p *KnowledgeProvider) ID() string { return p.id }
+
+// Complete returns directives and snippets from the declarative knowledge catalog.
+func (p *KnowledgeProvider) Complete(ctx Context) Result {
+	sk, ok := intelligence.DefaultCatalog.Get(p.id)
+	if !ok {
+		return Result{ProviderID: p.id}
+	}
+	items := make([]Item, 0, len(sk.Directives)+len(sk.Snippets))
+	for _, d := range sk.Directives {
+		doc := d.Description
+		if d.DefaultValue != "" {
+			doc += " (default: " + d.DefaultValue + ")"
+		}
+		if d.DeprecatedIn != "" {
+			doc += " [DEPRECATED in " + d.DeprecatedIn + "]"
+		}
+		items = append(items, Item{
+			Label:         d.Name,
+			InsertText:    d.Name + " ",
+			Detail:        d.ArgType,
+			Documentation: doc,
+			Kind:          KindDirective,
+			Priority:      85,
+		})
+	}
+	for _, s := range sk.Snippets {
+		items = append(items, Item{
+			Label:         s.Trigger,
+			InsertText:    s.Body,
+			Detail:        "snippet: " + s.Label,
+			Documentation: s.Description,
+			Kind:          KindSnippet,
+			Priority:      80,
+			IsSnippet:     true,
+		})
+	}
+	return Result{Items: items, ProviderID: p.id}
+}
 
 type haproxySection int
 

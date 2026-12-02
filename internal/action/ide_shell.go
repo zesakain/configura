@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/micro-editor/micro/v2/internal/buffer"
@@ -30,6 +31,7 @@ type IDEShellState struct {
 	intelDocSearchY int
 	docSearchMode   bool
 
+	outputMu    sync.Mutex
 	outputLines []string
 
 	// Inline prompt state for Explorer file operations
@@ -88,10 +90,12 @@ func (s *IDEShellState) SyncSettings() {
 // Log appends a timestamped message to the IDE Output panel.
 func (s *IDEShellState) Log(msg string) {
 	ts := time.Now().Format("15:04:05")
+	s.outputMu.Lock()
 	s.outputLines = append(s.outputLines, fmt.Sprintf("[%s] %s", ts, msg))
 	if len(s.outputLines) > 200 {
 		s.outputLines = s.outputLines[len(s.outputLines)-200:]
 	}
+	s.outputMu.Unlock()
 }
 
 // ComputeLayout calculates responsive panel regions for the current screen size.
@@ -464,12 +468,15 @@ func (s *IDEShellState) drawBottom(r layout.Region, th *theme.Theme, gl theme.Gl
 	bodyH := r.H - 2
 	switch s.BottomTab {
 	case 0, 2:
+		s.outputMu.Lock()
+		linesCopy := append([]string(nil), s.outputLines...)
+		s.outputMu.Unlock()
 		start := 0
-		if len(s.outputLines) > bodyH {
-			start = len(s.outputLines) - bodyH
+		if len(linesCopy) > bodyH {
+			start = len(linesCopy) - bodyH
 		}
-		for i := 0; i < bodyH && start+i < len(s.outputLines); i++ {
-			drawClippedText(r.X+1, bodyY+i, r.W-2, s.outputLines[start+i], panelSt)
+		for i := 0; i < bodyH && start+i < len(linesCopy); i++ {
+			drawClippedText(r.X+1, bodyY+i, r.W-2, linesCopy[start+i], panelSt)
 		}
 	case 1:
 		var curBuf *buffer.Buffer

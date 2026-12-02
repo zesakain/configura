@@ -270,6 +270,33 @@ func registerBuiltinProfiles(r *Registry) {
 				{Pattern: mustRe(`\$config\['(db_dsnw|imap_host|smtp_host|des_key|mail_domain)'\]`), Weight: 22},
 			},
 		},
+		{
+			ID:           "openssh",
+			Aliases:      []string{"ssh", "sshd"},
+			Name:         "OpenSSH",
+			Category:     CategoryNetworking,
+			Description:  "OpenSSH server (sshd_config) and client configuration",
+			SyntaxFile:   "ini",
+			Capabilities: []Capability{CapDetection, CapSyntax, CapCompletion, CapDocumentation, CapValidation},
+			FilePatterns: []string{"sshd_config", "ssh_config", "*.sshd.conf"},
+			Heuristics: []Heuristic{
+				{Pattern: mustRe(`(?m)^\s*(PermitRootLogin|PasswordAuthentication|PubkeyAuthentication|AuthorizedKeysFile|Match\s+(User|Group|Address))\b`), Weight: 20},
+			},
+		},
+		{
+			ID:           "systemd",
+			Aliases:      []string{"service", "unit"},
+			Name:         "systemd",
+			Category:     CategoryGeneral,
+			Description:  "systemd unit files (.service, .timer, .socket, .mount)",
+			SyntaxFile:   "systemd",
+			Capabilities: []Capability{CapDetection, CapSyntax, CapCompletion, CapDocumentation, CapValidation},
+			FilePatterns: []string{"*.service", "*.timer", "*.socket", "*.mount"},
+			Heuristics: []Heuristic{
+				{Pattern: mustRe(`(?m)^\s*\[(Unit|Service|Install|Timer|Socket)\]\s*$`), Weight: 20},
+				{Pattern: mustRe(`(?m)^\s*(ExecStart|WantedBy|After|Restart)=`), Weight: 14},
+			},
+		},
 		// GENERAL
 		{
 			ID:           "yaml",
