@@ -153,28 +153,28 @@ select_release_info() {
     /"browser_download_url"[[:space:]]*:/ {
         u = $0; sub(/.*"browser_download_url"[[:space:]]*:[[:space:]]*"/, "", u); sub(/".*/, "", u)
         if (u ~ /\/SHA256SUMS$/) sums_url = u
-        if (u ~ ("_" arch "\\.deb$") && deb_url == "") deb_url = u
-        if (u ~ ("_linux_" arch "\\.tar\\.gz$") && tar_url == "") tar_url = u
+        if (u ~ ("_" arch "\\.deb$")) deb_urls = deb_urls " " u
+        if (u ~ ("_linux_" arch "\\.tar\\.gz$")) tar_urls = tar_urls " " u
         next
     }
-    function save_rel(   asset) {
-        asset = (method == "deb") ? deb_url : tar_url
-        if (asset == "") return
+    function save_rel(   assets) {
+        assets = (method == "deb") ? deb_urls : tar_urls
+        if (assets == "" || sums_url == "") return
         if (chan == "stable" && prerelease == 1) return
         if (chan == "nightly" && prerelease == 0) return
         if (prerelease == 0 && best_stable_tag == "") {
-            best_stable_tag = tag; best_stable_asset = asset; best_stable_sums = sums_url
+            best_stable_tag = tag; best_stable_assets = assets; best_stable_sums = sums_url
         }
         if (best_any_tag == "") {
-            best_any_tag = tag; best_any_asset = asset; best_any_sums = sums_url
+            best_any_tag = tag; best_any_assets = assets; best_any_sums = sums_url
         }
     }
     END {
         if (in_rel && !draft) save_rel()
         if (best_stable_tag != "") {
-            print best_stable_tag "\t" best_stable_asset "\t" best_stable_sums
+            print best_stable_tag "\t" best_stable_sums "\t" best_stable_assets
         } else if (best_any_tag != "") {
-            print best_any_tag "\t" best_any_asset "\t" best_any_sums
+            print best_any_tag "\t" best_any_sums "\t" best_any_assets
         }
     }'
 }
@@ -185,36 +185,59 @@ if [[ -z "$RESOLVED" ]]; then
     exit 1
 fi
 
-IFS=$'\t' read -r RELEASE_TAG ASSET_URL SUMS_URL <<< "$RESOLVED"
+IFS=$'\t' read -r RELEASE_TAG SUMS_URL CANDIDATE_URLS <<< "$RESOLVED"
+
+curl -fsSL "$SUMS_URL" -o "${TMP_DIR}/SHA256SUMS"
+
+if [[ "$METHOD" == "deb" ]]; then
+    SUMS_ENTRY="$(awk -v arch="$ARCH" '$2 ~ ("^configura_.*_" arch "\\.deb$") { print $1 "\t" $2; exit }' "${TMP_DIR}/SHA256SUMS")"
+else
+    SUMS_ENTRY="$(awk -v arch="$ARCH" '$2 ~ ("^configura_.*_linux_" arch "\\.tar\\.gz$") { print $1 "\t" $2; exit }' "${TMP_DIR}/SHA256SUMS")"
+fi
+
+if [[ -z "$SUMS_ENTRY" ]]; then
+    echo "Could not find ${ARCH} (${METHOD}) entry in ${SUMS_URL}" >&2
+    exit 1
+fi
+
+EXPECTED_SHA="${SUMS_ENTRY%%$'\t'*}"
+SUMS_FILE="${SUMS_ENTRY#*$'\t'}"
+NORM_FILE="${SUMS_FILE//\~/.}"
+
+ASSET_URL=""
+for u in $CANDIDATE_URLS; do
+    base="$(basename "$u")"
+    if [[ "$base" == "$SUMS_FILE" || "$base" == "$NORM_FILE" ]]; then
+        ASSET_URL="$u"
+        break
+    fi
+done
+
+if [[ -z "$ASSET_URL" ]]; then
+    echo "Asset ${NORM_FILE} listed in SHA256SUMS was not found in release ${RELEASE_TAG}." >&2
+    exit 1
+fi
 ASSET_NAME="$(basename "$ASSET_URL")"
 
 echo "==> Channel: ${CHANNEL} | Tag: ${RELEASE_TAG} | Arch: ${ARCH} | Method: ${METHOD}"
 echo "==> Asset:   ${ASSET_URL}"
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
-    echo "==> Checksums: ${SUMS_URL:-none}"
-    echo "[dry-run] Would download ${ASSET_NAME}, verify SHA256, and install (user_only=${USER_ONLY})."
+    echo "==> Checksums: ${SUMS_URL}"
+    echo "[dry-run] Would download ${ASSET_NAME}, verify SHA256 (${EXPECTED_SHA}), and install (user_only=${USER_ONLY})."
     exit 0
 fi
 
 echo "==> Downloading ${ASSET_NAME}..."
 curl -fL --progress-bar "$ASSET_URL" -o "${TMP_DIR}/${ASSET_NAME}"
 
-if [[ -n "$SUMS_URL" ]]; then
-    echo "==> Verifying SHA256 checksum..."
-    curl -fsSL "$SUMS_URL" -o "${TMP_DIR}/SHA256SUMS"
-    ACTUAL_SHA="$(sha256sum "${TMP_DIR}/${ASSET_NAME}" | awk '{print $1}')"
-    EXPECTED_SHA="$(awk -v target="$ASSET_NAME" '{
-        f = $2
-        gsub(/~/, ".", f)
-        if ($2 == target || f == target) { print $1; exit }
-    }' "${TMP_DIR}/SHA256SUMS")"
-    if [[ -z "$EXPECTED_SHA" || "$ACTUAL_SHA" != "$EXPECTED_SHA" ]]; then
-        echo "SHA256 verification failed for ${ASSET_NAME} (expected ${EXPECTED_SHA:-missing}, got ${ACTUAL_SHA})." >&2
-        exit 1
-    fi
-    echo "${ASSET_NAME}: OK"
+echo "==> Verifying SHA256 checksum..."
+ACTUAL_SHA="$(sha256sum "${TMP_DIR}/${ASSET_NAME}" | awk '{print $1}')"
+if [[ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]]; then
+    echo "SHA256 verification failed for ${ASSET_NAME} (expected ${EXPECTED_SHA}, got ${ACTUAL_SHA})." >&2
+    exit 1
 fi
+echo "${ASSET_NAME}: OK"
 
 if [[ "$USER_ONLY" -eq 1 ]]; then
     tar -xzf "${TMP_DIR}/${ASSET_NAME}" -C "$TMP_DIR" ./configura

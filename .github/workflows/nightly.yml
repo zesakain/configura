@@ -91,6 +91,16 @@ jobs:
           ./scripts/generate-metadata.sh --github-output
           (cd dist && sha256sum *.deb *.tar.gz > SHA256SUMS)
 
+      - name: Prune stale nightly release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view nightly >/dev/null 2>&1; then
+            for asset in $(gh release view nightly --json assets -q '.assets[].name'); do
+              gh release delete-asset nightly "$asset" --yes || true
+            done
+          fi
+
       - name: Publish rolling nightly prerelease
         uses: softprops/action-gh-release@v2
         with:
