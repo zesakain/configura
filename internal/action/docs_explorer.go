@@ -151,10 +151,13 @@ func (de *DocsExplorerState) loadPreview() {
 	de.previewLines = strings.Split(txt, "\n")
 }
 
-// HandleEvent processes keyboard input while Documentation Explorer is active.
+// HandleEvent processes keyboard and mouse input while Documentation Explorer is active.
 func (de *DocsExplorerState) HandleEvent(event tcell.Event) bool {
 	if !de.Active {
 		return false
+	}
+	if mouse, ok := event.(*tcell.EventMouse); ok {
+		return de.handleMouse(mouse)
 	}
 	ke, ok := event.(*tcell.EventKey)
 	if !ok {
@@ -255,6 +258,75 @@ func (de *DocsExplorerState) HandleEvent(event tcell.Event) bool {
 			de.compareCurrentEntry()
 		}
 		return true
+	}
+	return true
+}
+
+func (de *DocsExplorerState) handleMouse(mouse *tcell.EventMouse) bool {
+	if screen.Screen == nil {
+		return true
+	}
+	sw, sh := screen.Screen.Size()
+	boxW := sw - 4
+	listW := 34
+	if boxW < 70 {
+		listW = boxW / 3
+	}
+	divX := 3 + listW
+	bodyY := 3
+	bodyEndY := sh - 2
+
+	mx, my := mouse.Position()
+	btns := mouse.Buttons()
+
+	if btns == tcell.WheelUp || btns == tcell.WheelDown {
+		delta := -1
+		if btns == tcell.WheelDown {
+			delta = 1
+		}
+		if mx < divX {
+			de.moveSelection(delta)
+		} else {
+			de.previewScroll += delta * 3
+			if de.previewScroll < 0 {
+				de.previewScroll = 0
+			} else if len(de.previewLines) > 0 && de.previewScroll >= len(de.previewLines) {
+				de.previewScroll = len(de.previewLines) - 1
+			}
+		}
+		return true
+	}
+
+	if btns == tcell.Button1 && mx >= 2 && mx < divX && my >= bodyY && my < bodyEndY {
+		row := my - bodyY
+		if !de.inPkg {
+			idx := de.pkgScroll + row
+			if idx >= 0 && idx < len(de.pkgs) {
+				if de.selectedPkg == idx {
+					de.inPkg = true
+					de.selectedEnt = 0
+					de.entScroll = 0
+				} else {
+					de.selectedPkg = idx
+				}
+				de.loadPreview()
+			}
+		} else {
+			if row == 0 {
+				de.inPkg = false
+				de.loadPreview()
+				return true
+			}
+			idx := de.entScroll + (row - 1)
+			if de.selectedPkg < len(de.pkgs) && idx >= 0 && idx < len(de.pkgs[de.selectedPkg].Entries) {
+				if de.selectedEnt == idx {
+					de.openCurrentEntry(true, false)
+				} else {
+					de.selectedEnt = idx
+					de.loadPreview()
+				}
+			}
+		}
 	}
 	return true
 }

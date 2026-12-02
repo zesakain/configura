@@ -24,6 +24,11 @@ type IDEShellState struct {
 	IntelTab  int // 0: Completion, 1: Docs, 2: Profile
 	BottomTab int // 0: Output, 1: Problems, 2: Logs
 
+	intelDocSelected int
+	intelDocScroll   int
+	intelDocPkgs     []*docs.SoftwareDoc
+	intelDocListY    int
+
 	outputLines []string
 
 	// Inline prompt state for Explorer file operations
@@ -338,6 +343,7 @@ func (s *IDEShellState) drawIntelligence(r layout.Region, th *theme.Theme, gl th
 			q = docs.PackageQueryForProfile(p.ID)
 		}
 		pkgs := DocsExplorer.catalog.Search(q, docs.CatAll)
+		s.intelDocPkgs = pkgs
 		pkgCount, docCount, scanning := DocsExplorer.catalog.Stats()
 		row := 0
 		if scanning {
@@ -351,21 +357,42 @@ func (s *IDEShellState) drawIntelligence(r layout.Region, th *theme.Theme, gl th
 			drawClippedText(ix+1, bodyY+row, iw-2, "Filter: "+q, th.StyleCyan())
 			row++
 		}
+		s.intelDocListY = bodyY + row
+		listH := bodyH - row
+		if listH < 1 {
+			listH = 1
+		}
+		if s.intelDocSelected >= len(pkgs) {
+			s.intelDocSelected = len(pkgs) - 1
+		}
+		if s.intelDocSelected < 0 {
+			s.intelDocSelected = 0
+		}
+		if s.intelDocSelected < s.intelDocScroll {
+			s.intelDocScroll = s.intelDocSelected
+		} else if s.intelDocSelected >= s.intelDocScroll+listH {
+			s.intelDocScroll = s.intelDocSelected - listH + 1
+		}
+		if s.intelDocScroll < 0 {
+			s.intelDocScroll = 0
+		}
+
 		if len(pkgs) == 0 && !scanning && docCount == 0 && row < bodyH {
 			drawClippedText(ix+1, bodyY+row, iw-2, "No local docs found", th.StyleMuted())
-			row++
 		}
-		for i := 0; i < len(pkgs) && row < bodyH; i++ {
-			p := pkgs[i]
+		for i := 0; i < listH && s.intelDocScroll+i < len(pkgs); i++ {
+			idx := s.intelDocScroll + i
+			p := pkgs[idx]
+			st := panelSt
+			if idx == s.intelDocSelected {
+				st = th.StyleSelection()
+				fillRect(ix, s.intelDocListY+i, iw, 1, ' ', st)
+			}
 			ex := ""
 			if len(p.Examples) > 0 {
 				ex = fmt.Sprintf(" [%dex]", len(p.Examples))
 			}
-			drawClippedText(ix+1, bodyY+row, iw-2, fmt.Sprintf("%s %s (%d)%s", gl.FolderClose, p.Name, len(p.Entries), ex), panelSt)
-			row++
-		}
-		if row < bodyH {
-			drawClippedText(ix+1, bodyY+bodyH-1, iw-2, "F11 or :docs to browse", th.StyleCyan())
+			drawClippedText(ix+1, s.intelDocListY+i, iw-2, fmt.Sprintf("%s %s (%d)%s", gl.FolderClose, p.Name, len(p.Entries), ex), st)
 		}
 	case 2: // Profile info
 		p := curBuf.ActiveProfile()
@@ -471,45 +498,87 @@ func fillRect(x, y, w, h int, ch rune, st tcell.Style) {
 // HandleEvent processes keyboard/mouse events directed at IDE panels.
 // Returns true if the event was consumed.
 func (s *IDEShellState) HandleEvent(event tcell.Event) bool {
-	if mouse, ok := event.(*tcell.EventMouse); ok && mouse.Buttons() == tcell.Button1 {
+	if mouse, ok := event.(*tcell.EventMouse); ok {
 		mx, my := mouse.Position()
-		if s.Layout.Explorer.Contains(mx, my) {
-			s.Config.Focus = layout.PanelExplorer
-			row := my - (s.Layout.Explorer.Y + 1)
-			if row >= 0 && s.Explorer != nil {
-				idx := s.Explorer.Scroll + row
-				if idx < len(s.Explorer.VisibleNodes()) {
-					if s.Explorer.Selected == idx {
-						s.activateExplorerNode(idx)
-					} else {
-						s.Explorer.Selected = idx
+		btns := mouse.Buttons()
+
+		// Handle mouse wheel scrolling over IDE sidebars
+		if btns == tcell.WheelUp || btns == tcell.WheelDown {
+			delta := -1
+			if btns == tcell.WheelDown {
+				delta = 1
+			}
+			if s.Layout.Explorer.Contains(mx, my) && s.Explorer != nil {
+				nodes := s.Explorer.VisibleNodes()
+				if len(nodes) > 0 {
+					s.Explorer.Selected += delta
+					if s.Explorer.Selected < 0 {
+						s.Explorer.Selected = 0
+					} else if s.Explorer.Selected >= len(nodes) {
+						s.Explorer.Selected = len(nodes) - 1
 					}
 				}
+				return true
 			}
-			return true
-		}
-		if s.Layout.Intelligence.Contains(mx, my) {
-			s.Config.Focus = layout.PanelIntelligence
-			if my == s.Layout.Intelligence.Y+1 {
-				relX := mx - (s.Layout.Intelligence.X + 2)
-				switch {
-				case relX >= 0 && relX < 6:
-					s.IntelTab = 0
-				case relX >= 7 && relX < 13:
-					s.IntelTab = 1
-				case relX >= 14 && relX < 20:
-					s.IntelTab = 2
+			if s.Layout.Intelligence.Contains(mx, my) && s.IntelTab == 1 && len(s.intelDocPkgs) > 0 {
+				s.intelDocSelected += delta
+				if s.intelDocSelected < 0 {
+					s.intelDocSelected = 0
+				} else if s.intelDocSelected >= len(s.intelDocPkgs) {
+					s.intelDocSelected = len(s.intelDocPkgs) - 1
 				}
+				return true
 			}
-			return true
 		}
-		if s.Layout.Bottom.Contains(mx, my) {
-			s.Config.Focus = layout.PanelBottom
-			return true
-		}
-		if s.Layout.Editor.Contains(mx, my) {
-			s.Config.Focus = layout.PanelEditor
-			return false
+
+		if btns == tcell.Button1 {
+			if s.Layout.Explorer.Contains(mx, my) {
+				s.Config.Focus = layout.PanelExplorer
+				row := my - (s.Layout.Explorer.Y + 1)
+				if row >= 0 && s.Explorer != nil {
+					idx := s.Explorer.Scroll + row
+					if idx < len(s.Explorer.VisibleNodes()) {
+						if s.Explorer.Selected == idx {
+							s.activateExplorerNode(idx)
+						} else {
+							s.Explorer.Selected = idx
+						}
+					}
+				}
+				return true
+			}
+			if s.Layout.Intelligence.Contains(mx, my) {
+				s.Config.Focus = layout.PanelIntelligence
+				if my == s.Layout.Intelligence.Y+1 {
+					relX := mx - (s.Layout.Intelligence.X + 2)
+					switch {
+					case relX >= 0 && relX < 6:
+						s.IntelTab = 0
+					case relX >= 7 && relX < 13:
+						s.IntelTab = 1
+					case relX >= 14 && relX < 20:
+						s.IntelTab = 2
+					}
+				} else if s.IntelTab == 1 && s.intelDocListY > 0 && my >= s.intelDocListY && my < s.Layout.Intelligence.Y+s.Layout.Intelligence.H-1 {
+					idx := s.intelDocScroll + (my - s.intelDocListY)
+					if idx >= 0 && idx < len(s.intelDocPkgs) {
+						if s.intelDocSelected == idx {
+							s.openSelectedIntelDoc()
+						} else {
+							s.intelDocSelected = idx
+						}
+					}
+				}
+				return true
+			}
+			if s.Layout.Bottom.Contains(mx, my) {
+				s.Config.Focus = layout.PanelBottom
+				return true
+			}
+			if s.Layout.Editor.Contains(mx, my) {
+				s.Config.Focus = layout.PanelEditor
+				return false
+			}
 		}
 	}
 
@@ -544,13 +613,43 @@ func (s *IDEShellState) handleSidebarKey(ke *tcell.EventKey, tab *int, count int
 	case tcell.KeyRight:
 		*tab = (*tab + 1) % count
 		return true
+	case tcell.KeyUp:
+		if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 && len(s.intelDocPkgs) > 0 {
+			s.intelDocSelected = (s.intelDocSelected - 1 + len(s.intelDocPkgs)) % len(s.intelDocPkgs)
+		}
+		return true
+	case tcell.KeyDown:
+		if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 && len(s.intelDocPkgs) > 0 {
+			s.intelDocSelected = (s.intelDocSelected + 1) % len(s.intelDocPkgs)
+		}
+		return true
 	case tcell.KeyEnter:
-		if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 && Tabs != nil && len(Tabs.List) > 0 {
-			DocsExplorer.Open(MainTab().CurPane(), "")
+		if s.Config.Focus == layout.PanelIntelligence && s.IntelTab == 1 {
+			s.openSelectedIntelDoc()
 		}
 		return true
 	}
 	return true
+}
+
+func (s *IDEShellState) openSelectedIntelDoc() {
+	if s.intelDocSelected < 0 || s.intelDocSelected >= len(s.intelDocPkgs) {
+		return
+	}
+	pkg := s.intelDocPkgs[s.intelDocSelected]
+	if Tabs == nil || len(Tabs.List) == 0 || MainTab().CurPane() == nil {
+		return
+	}
+	// Prefer opening an example in a dedicated DOC tab if available, otherwise first doc entry
+	if len(pkg.Examples) > 0 {
+		DocWorkspace.OpenDocTab(MainTab().CurPane(), pkg.Examples[0], false)
+		s.Config.Focus = layout.PanelEditor
+		return
+	}
+	if len(pkg.Entries) > 0 {
+		DocWorkspace.OpenDocTab(MainTab().CurPane(), pkg.Entries[0], false)
+		s.Config.Focus = layout.PanelEditor
+	}
 }
 
 func (s *IDEShellState) handleExplorerKey(ke *tcell.EventKey) bool {
